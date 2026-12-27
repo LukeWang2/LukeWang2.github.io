@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ontario RRSP and FHSA deduction optimizer</title>
+  <style>
+    body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 46rem; padding: 1rem; }
+    fieldset { border: 0; display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); margin: 0 0 1rem; padding: 0; }
+    legend { font-weight: 600; padding: 0; }
+    label { display: grid; gap: 0.25rem; }
+    input, select { font: inherit; padding: 0.25rem; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid #ccc; padding: 0.25rem 0.5rem; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    svg { border: 1px solid #ccc; width: 100%; }
+    .notice { background: #fff4ce; padding: 0.5rem; }
+    .error { color: #b00020; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Ontario RRSP and FHSA deduction optimizer</h1>
+  <p>
+    A contribution to an RRSP or FHSA can be deducted in the year it is made or carried forward to a later year.
+    This page finds the split that leaves you with the most money, counting the growth of each refund once it is invested.
+    Calculations run in your browser. Nothing you enter is stored or sent anywhere.
+  </p>
+
+  <form>
+    <fieldset>
+      <legend>Tax year</legend>
+      <label>Tax year <select name="year"></select></label>
+      <label>Employment income <input name="income" type="number" min="0" step="1000" value="90000"></label>
+      <label>Inflation for years without official rates (%)
+        <input name="inflation" type="number" min="0" max="20" step="0.1" value="2">
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>Contributions</legend>
+      <label>RRSP deduction limit <input name="rrspRoom" type="number" min="0" step="100" value="20000"></label>
+      <label>RRSP contributions to deduct <input name="rrsp" type="number" min="0" step="100" value="10000"></label>
+      <label>FHSA participation room <input name="fhsaRoom" type="number" min="0" step="100" value="8000"></label>
+      <label>FHSA contributions to deduct <input name="fhsa" type="number" min="0" step="100" value="8000"></label>
+    </fieldset>
+    <fieldset>
+      <legend>Investing the refund</legend>
+      <label>Expected annual return after inflation (%) <input name="return" type="number" min="0" max="50" step="0.1" value="5"></label>
+      <label>Refund is invested in
+        <select name="account">
+          <option value="tfsa">TFSA</option>
+          <option value="taxable">Non-registered account</option>
+        </select>
+      </label>
+      <label>Years to plan over <input name="horizon" type="number" min="1" max="10" step="1" value="5"></label>
+    </fieldset>
+    <fieldset id="later-incomes">
+      <legend>Income in later years (blank uses the first year's income)</legend>
+    </fieldset>
+  </form>
+
+  <section id="results" aria-live="polite"></section>
+
+  <h2>What the estimate covers</h2>
+  <ul>
+    <li>Federal and Ontario income tax on employment income for an Ontario resident, including CPP and EI credits, the Ontario surtax and the Ontario Health Premium.</li>
+    <li>Later years use the selected year's brackets. Incomes, returns and results are in that year's dollars, so enter a return after inflation.</li>
+    <li>A refund in a non-registered account has its yearly return taxed as a capital gain at that year's marginal rate.</li>
+    <li>Outside the estimate: income-tested benefits such as the Canada Child Benefit and GST/HST credit, the Ontario low-income tax reduction, other income and deductions, and tax on later withdrawals.</li>
+  </ul>
+  <p>This is an estimate for planning, not tax advice.</p>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

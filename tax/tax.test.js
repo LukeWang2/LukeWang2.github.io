@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { RATES, ratesFor } from './rates.js';
+import { evaluate, growthFactors, healthPremium, incomeTax, optimize, refund, rrspDeadline } from './tax.js';
+
+const rates = ratesFor(2026, 0.02);
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} is not ${expected}`);
+
+test('income tax on $100,000 matches a hand calculation', () => {
+  // Taxable 98,873 after 1,127 of enhanced and second CPP.
+  // Federal 16,464.97 - 3,163.37 credits. Ontario 6,837.35 - 890.39 credits, 25.79 surtax, 750 health premium.
+  near(incomeTax(100000, 0, rates), 20024.35);
+});
+
+test('no income means no tax', () => {
+  assert.equal(incomeTax(0, 0, rates), 0);
+});
+
+test('a deduction larger than income leaves no tax', () => {
+  assert.equal(incomeTax(50000, 80000, rates), 0);
+});
+
+test('refund in the second federal and Ontario brackets includes the surtax', () => {
+  // 20.5% federal plus 9.15% Ontario, with 20% surtax on the Ontario part.
+  near(refund(100000, 1000, rates), 1000 * (0.205 + 0.0915 * 1.2));
+});
+
+test('health premium follows each tier', () => {
+  const tiers = rates.ontario.healthPremium;
+  assert.equal(healthPremium(20000, tiers), 0);
+  near(healthPremium(22000, tiers), 120);
+  assert.equal(healthPremium(30000, tiers), 300);
+  near(healthPremium(37000, tiers), 360);
+  near(healthPremium(48300, tiers), 525);
+  assert.equal(healthPremium(100000, tiers), 750);
+  assert.equal(healthPremium(500000, tiers), 900);
+});
+
+test('level income inside one bracket deducts everything in the first year', () => {
+  const incomes = [90000, 90000, 90000];
+  const growth = growthFactors(incomes, 0.05, false, rates);
+  assert.deepEqual(optimize({ incomes, total: 10000, growth, rates }).deductions, [10000, 0, 0]);
+});
+
+test('level income with no return still deducts in the first year', () => {
+  const incomes = [90000, 90000];
+  const growth = growthFactors(incomes, 0, false, rates);
+  assert.deepEqual(optimize({ incomes, total: 5000, growth, rates }).deductions, [5000, 0]);
+});
+
+test('income just above the surtax threshold holds back the surtaxed slice for next year', () => {
+  // At $100,000 the first $1,409 deducted saves 31.48% and the rest 29.65%.
+  // Next year's 31.48% slice grown one year less beats this year's 29.65% slice.
+  const incomes = [100000, 100000, 100000];
+  const growth = growthFactors(incomes, 0.05, false, rates);
+  assert.deepEqual(optimize({ incomes, total: 10000, growth, rates }).deductions, [8600, 1400, 0]);
+});
+
+test('a much higher income next year defers the deduction', () => {
+  const incomes = [60000, 200000];
+  const growth = growthFactors(incomes, 0.05, false, rates);
+  const plan = optimize({ incomes, total: 10000, growth, rates });
+  assert.deepEqual(plan.deductions, [0, 10000]);
+  assert.ok(plan.value > evaluate([10000, 0], incomes, growth, rates).value);
+});
+
+test('the recommended plan is never worth less than deducting everything now', () => {
+  for (const incomes of [[45000, 52000, 75000], [72500, 73000], [230000, 90000, 260000]]) {
+    const growth = growthFactors(incomes, 0.06, true, rates);
+    const plan = optimize({ incomes, total: 23450, growth, rates });
+    const allNow = evaluate([23450, ...incomes.slice(1).map(() => 0)], incomes, growth, rates);
+    assert.ok(plan.value >= allNow.value - 0.01, `${incomes}: ${plan.value} < ${allNow.value}`);
+  }
+});
+
+test('a total that is not a multiple of the step is fully allocated', () => {
+  const incomes = [90000, 120000];
+  const growth = growthFactors(incomes, 0.05, false, rates);
+  const plan = optimize({ incomes, total: 10050, growth, rates });
+  assert.equal(plan.deductions[0] + plan.deductions[1], 10050);
+});
+
+test('deductions that save no tax stay unclaimed', () => {
+  const plan = optimize({ incomes: [10000], total: 5000, growth: [1], rates });
+  assert.deepEqual(plan.deductions, [0]);
+});
+
+test('a taxable account grows a refund less than a TFSA', () => {
+  const incomes = [100000, 100000, 100000];
+  const tfsa = growthFactors(incomes, 0.05, false, rates);
+  const taxable = growthFactors(incomes, 0.05, true, rates);
+  near(tfsa[0], 1.05 ** 2);
+  assert.equal(tfsa[2], 1);
+  assert.ok(taxable[0] > 1 && taxable[0] < tfsa[0]);
+});
+
+test('an official year is returned as entered', () => {
+  assert.equal(rates.estimated, false);
+  assert.deepEqual(rates.federal, RATES[2026].federal);
+});
+
+test('a year without official figures indexes the latest year forward', () => {
+  const estimate = ratesFor(2028, 0.02);
+  assert.equal(estimate.estimated, true);
+  assert.equal(estimate.baseYear, 2026);
+  assert.equal(estimate.federal.brackets[1][0], Math.round(58523 * 1.02 ** 2));
+  assert.equal(estimate.federal.brackets[1][1], 0.205);
+  assert.deepEqual(estimate.ontario.brackets.slice(3), RATES[2026].ontario.brackets.slice(3));
+  assert.deepEqual(estimate.ontario.healthPremium, RATES[2026].ontario.healthPremium);
+  assert.deepEqual(estimate.fhsa, RATES[2026].fhsa);
+});
+
+test('every rates entry is well formed', () => {
+  const ascending = (rows) => rows.every(([from], i) => i === 0 || from > rows[i - 1][0]);
+  for (const [year, entry] of Object.entries(RATES)) {
+    assert.ok(entry.sources.length > 0, `${year} sources`);
+    for (const brackets of [entry.federal.brackets, entry.ontario.brackets]) {
+      assert.equal(brackets[0][0], 0, `${year} first bracket`);
+      assert.ok(ascending(brackets), `${year} bracket order`);
+    }
+    assert.ok(ascending(entry.ontario.surtax), `${year} surtax order`);
+    assert.ok(ascending(entry.ontario.healthPremium), `${year} health premium order`);
+    assert.ok(entry.federal.basicPersonalMax >= entry.federal.basicPersonalMin, `${year} basic personal amount`);
+    assert.ok(entry.cpp.yampe > entry.cpp.ympe, `${year} CPP ceilings`);
+  }
+});
+
+test('RRSP deadline is the 60th day of the next year, moved off a weekend', () => {
+  const date = (deadline) => [deadline.getFullYear(), deadline.getMonth() + 1, deadline.getDate()];
+  assert.deepEqual(date(rrspDeadline(2025)), [2026, 3, 2]);
+  assert.deepEqual(date(rrspDeadline(2026)), [2027, 3, 1]);
+  assert.deepEqual(date(rrspDeadline(2027)), [2028, 2, 29]);
+});

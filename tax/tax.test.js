@@ -102,12 +102,22 @@ test('an official year is returned as entered', () => {
 test('a year without official figures indexes the latest year forward', () => {
   const estimate = ratesFor(2028, 0.02);
   assert.equal(estimate.estimated, true);
-  assert.equal(estimate.baseYear, 2026);
-  assert.equal(estimate.federal.brackets[1][0], Math.round(58523 * 1.02 ** 2));
+  assert.equal(estimate.baseYear, 2027);
+  assert.equal(estimate.federal.brackets[1][0], Math.round(60044 * 1.02));
   assert.equal(estimate.federal.brackets[1][1], 0.205);
-  assert.deepEqual(estimate.ontario.brackets.slice(3), RATES[2026].ontario.brackets.slice(3));
-  assert.deepEqual(estimate.ontario.healthPremium, RATES[2026].ontario.healthPremium);
-  assert.deepEqual(estimate.fhsa, RATES[2026].fhsa);
+  assert.deepEqual(estimate.ontario.brackets.slice(3), RATES[2027].ontario.brackets.slice(3));
+  assert.deepEqual(estimate.ontario.healthPremium, RATES[2027].ontario.healthPremium);
+  assert.deepEqual(estimate.fhsa, RATES[2027].fhsa);
+});
+
+test('2026 tax on $90,000 matches the total published by tax-services.ca', () => {
+  near(incomeTax(90000, 0, rates), 17033.55);
+});
+
+test('2027 tax on $100,000 matches a hand calculation', () => {
+  // Taxable 98,840 after 1,160 of enhanced and second CPP.
+  // Federal 16,359.34 - 3,228.00 credits. Ontario 6,787.92 - 903.91 credits, 750 health premium.
+  near(incomeTax(100000, 0, ratesFor(2027, 0.02)), 19765.35);
 });
 
 test('every rates entry is well formed', () => {

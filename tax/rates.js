@@ -1,14 +1,41 @@
 // Official figures keyed by tax year. Add a year by adding a key.
 // Brackets are [income from, rate]. Health premium tiers are [income over, rate, maximum premium].
+// Pages the 2026 and 2027 figures were checked against.
+const SOURCES = [
+  'https://www.taxtips.ca/taxrates/on.htm',
+  'https://www.taxtips.ca/ontax/ontario-health-premium.htm',
+  'https://www.taxtips.ca/cpp-qpp-and-ei/cpp-qpp-contribution-rates.htm',
+  'https://www.taxtips.ca/cpp-qpp-and-ei/employment-insurance-premium-rates.htm',
+  'https://tax-services.ca/income-tax/ontario-tax-brackets',
+  'https://discoverairdrie.com/articles/federal-tax-and-benefit-changes-what-airdrie-residents-need-to-know-for-2027',
+  'https://www.scotiabank.com/ca/en/personal/advice-plus/features/posts.understanding-fhsa-contribution-limits.html',
+];
+
 export const RATES = {
+  2027: {
+    verified: true,
+    sources: SOURCES,
+    federal: {
+      brackets: [[0, 0.14], [60044, 0.205], [120088, 0.26], [186157, 0.29], [265203, 0.33]],
+      basicPersonalMax: 16879,
+      basicPersonalMin: 15214,
+      canadaEmploymentAmount: 1540,
+    },
+    ontario: {
+      brackets: [[0, 0.0505], [55023, 0.0915], [110049, 0.1116], [150000, 0.1216], [220000, 0.1316]],
+      fixedThresholds: [150000, 220000],
+      basicPersonal: 13261,
+      surtax: [[5940, 0.2], [7603, 0.36]],
+      healthPremium: [[20000, 0.06, 300], [36000, 0.06, 450], [48000, 0.25, 600], [72000, 0.25, 750], [200000, 0.25, 900]],
+    },
+    cpp: { exemption: 3500, ympe: 76700, yampe: 87400, rate: 0.0575, baseRate: 0.0475, secondRate: 0.04 },
+    ei: { maxInsurable: 70800, rate: 0.0164 },
+    capitalGainsInclusion: 0.5,
+    fhsa: { annualLimit: 8000, carryForwardCap: 8000 },
+  },
   2026: {
-    verified: false,
-    sources: [
-      'https://www.canada.ca/en/revenue-agency/services/tax/individuals/frequently-asked-questions-individuals/canadian-income-tax-rates-individuals-current-previous-years.html',
-      'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/cpp-contribution-rates-maximums-exemptions.html',
-      'https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/employment-insurance-ei/ei-premium-rates-maximums.html',
-      'https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/first-home-savings-account.html',
-    ],
+    verified: true,
+    sources: SOURCES,
     federal: {
       brackets: [[0, 0.14], [58523, 0.205], [117045, 0.26], [181440, 0.29], [258482, 0.33]],
       basicPersonalMax: 16452,

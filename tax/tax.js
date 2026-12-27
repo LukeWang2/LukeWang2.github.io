@@ -54,18 +54,20 @@ export const refund = (income, deduction, rates) =>
 // Tax saved per dollar by the first $100 deducted.
 export const marginalRate = (income, rates) => refund(income, 100, rates) / 100;
 
+// In the plan functions below, `incomes`, `growth` and `rates` hold one entry per plan year.
+
 // Factor by which each year's refund grows by the time the last year's refund arrives.
 // In a taxable account the yearly return is taxed as a capital gain at that year's marginal rate.
 export function growthFactors(incomes, annualReturn, taxableAccount, rates) {
-  const yearly = incomes.map((income) => {
-    const taxOnGain = taxableAccount ? rates.capitalGainsInclusion * marginalRate(income, rates) : 0;
+  const yearly = incomes.map((income, year) => {
+    const taxOnGain = taxableAccount ? rates[year].capitalGainsInclusion * marginalRate(income, rates[year]) : 0;
     return 1 + annualReturn * (1 - taxOnGain);
   });
   return incomes.map((_, year) => yearly.slice(year + 1).reduce((a, b) => a * b, 1));
 }
 
 export function evaluate(deductions, incomes, growth, rates) {
-  const refunds = deductions.map((deduction, year) => refund(incomes[year], deduction, rates));
+  const refunds = deductions.map((deduction, year) => refund(incomes[year], deduction, rates[year]));
   const values = refunds.map((amount, year) => amount * growth[year]);
   return { deductions, refunds, values, value: sum(values) };
 }
@@ -74,7 +76,7 @@ export function evaluate(deductions, incomes, growth, rates) {
 // Equal-value plans resolve to the earliest year, and deductions that save no tax stay unclaimed.
 export function optimize({ incomes, total, growth, rates, step = 100 }) {
   const units = Math.floor(total / step);
-  const gain = (year, deduction) => growth[year] * refund(incomes[year], deduction, rates);
+  const gain = (year, deduction) => growth[year] * refund(incomes[year], deduction, rates[year]);
 
   let bestLater = new Float64Array(units + 1);
   const picks = [];

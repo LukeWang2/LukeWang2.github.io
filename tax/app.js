@@ -8,7 +8,7 @@ const laterIncomes = document.getElementById('later-incomes');
 const amount = (value) => Math.max(0, Number(value) || 0);
 const field = (name) => amount(form.elements[name].value);
 const money = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 }).format;
-const percent = new Intl.NumberFormat('en-CA', { style: 'percent', maximumFractionDigits: 1 }).format;
+const percent = new Intl.NumberFormat('en-CA', { style: 'percent', maximumFractionDigits: 2 }).format;
 const longDate = new Intl.DateTimeFormat('en-CA', { dateStyle: 'long' }).format;
 
 const officialYears = Object.keys(RATES).map(Number);
@@ -51,11 +51,13 @@ function validate(rates) {
 
 function notices(rates) {
   const lines = [];
-  if (rates.estimated) {
-    lines.push(`Estimated: official ${rates.year} rates are not loaded. Brackets and credits are ${rates.baseYear} figures indexed by ${field('inflation')}% a year.`);
+  const estimated = rates.find((entry) => entry.estimated);
+  if (estimated) {
+    lines.push(`Official rates for the years marked estimated are not loaded. Those years use ${estimated.baseYear} figures indexed by ${field('inflation')}% a year.`);
   }
-  if (!rates.verified) {
-    lines.push(`The ${rates.baseYear ?? rates.year} figures behind this result are awaiting a check against CRA publications.`);
+  const unverified = rates.find((entry) => !entry.verified);
+  if (unverified) {
+    lines.push(`The ${unverified.baseYear ?? unverified.year} figures behind this result are awaiting a check against CRA publications.`);
   }
   return lines.map((line) => `<p class="notice">${line}</p>`).join('');
 }
@@ -77,11 +79,13 @@ function chart(income, total, rates) {
 
 function render() {
   const year = Number(form.elements.year.value);
-  const rates = ratesFor(year, field('inflation') / 100);
   const incomes = readIncomes(year);
   const lastYear = year + incomes.length - 1;
+  // One entry per plan year: official figures where loaded, the latest official figures indexed forward after that.
+  const inflation = field('inflation') / 100;
+  const rates = incomes.map((_, i) => ratesFor(year + i, inflation));
 
-  const errors = validate(rates);
+  const errors = validate(rates[0]);
   if (errors.length) {
     results.innerHTML = errors.map((error) => `<p class="error" role="alert">${error}</p>`).join('');
     return;
@@ -98,9 +102,9 @@ function render() {
 
   const rows = incomes.map((income, i) => `
     <tr>
-      <td>${year + i}</td>
+      <td>${year + i}${rates[i].estimated ? ' (estimated)' : ''}</td>
       <td>${money(income)}</td>
-      <td>${percent(marginalRate(income, rates))}</td>
+      <td>${percent(marginalRate(income, rates[i]))}</td>
       <td>${money(plan.deductions[i])}</td>
       <td>${money(plan.refunds[i])}</td>
       <td>${money(plan.values[i])}</td>
@@ -110,14 +114,14 @@ function render() {
     <h2>Recommended deductions</h2>
     ${notices(rates)}
     <p>
-      Tax for ${year} before these deductions is ${money(incomeTax(incomes[0], 0, rates))}.
+      Tax for ${year} before these deductions is ${money(incomeTax(incomes[0], 0, rates[0]))}.
       ${gain >= 1
         ? `The plan below is worth ${money(gain)} more by ${lastYear} than deducting all ${money(total)} in ${year}.`
         : `Deducting all ${money(total)} in ${year} is the best plan.`}
     </p>
     <table>
       <thead>
-        <tr><th>Year</th><th>Income</th><th>Marginal rate</th><th>Deduct</th><th>Refund</th><th>Refund value in ${lastYear} (${year} dollars)</th></tr>
+        <tr><th>Year</th><th>Income</th><th>Marginal rate</th><th>Deduct</th><th>Refund</th><th>Refund value in ${lastYear}</th></tr>
       </thead>
       <tbody>${rows}</tbody>
       <tfoot>
@@ -131,7 +135,7 @@ function render() {
       RRSP contributions count for ${year} if made by ${longDate(rrspDeadline(year))}.
       FHSA contributions count for ${year} if made by ${longDate(new Date(year, 11, 31))}.
     </p>
-    ${total > 0 ? chart(incomes[0], total, rates) : ''}`;
+    ${total > 0 ? chart(incomes[0], total, rates[0]) : ''}`;
 }
 
 form.addEventListener('change', ({ target }) => {

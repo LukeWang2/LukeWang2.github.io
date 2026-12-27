@@ -5,6 +5,23 @@ import { evaluate, growthFactors, healthPremium, incomeTax, optimize, refund, rr
 
 const rates = ratesFor(2026, 0.02);
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} is not ${expected}`);
+// The 2026 rates repeated for every plan year.
+const flat = (incomes) => incomes.map(() => rates);
+
+test('each plan year is taxed with its own rates', () => {
+  // $100,000 is above the Ontario surtax threshold in 2026 and below it in 2027.
+  const plan = evaluate([1000, 1000], [100000, 100000], [1, 1], [rates, ratesFor(2027, 0.02)]);
+  near(plan.refunds[0], 1000 * (0.205 + 0.0915 * 1.2));
+  near(plan.refunds[1], 1000 * (0.205 + 0.0915));
+});
+
+test('the optimizer compares years using each year\'s own rates', () => {
+  // With no growth, $1,000 saves 29.65% under the 2027 rates and 31.48% under the 2026 rates.
+  const incomes = [100000, 100000];
+  const byYear = [ratesFor(2027, 0.02), rates];
+  const growth = growthFactors(incomes, 0, false, byYear);
+  assert.deepEqual(optimize({ incomes, total: 1000, growth, rates: byYear }).deductions, [0, 1000]);
+});
 
 test('income tax on $100,000 matches a hand calculation', () => {
   // Taxable 98,873 after 1,127 of enhanced and second CPP.
@@ -38,57 +55,57 @@ test('health premium follows each tier', () => {
 
 test('level income inside one bracket deducts everything in the first year', () => {
   const incomes = [90000, 90000, 90000];
-  const growth = growthFactors(incomes, 0.05, false, rates);
-  assert.deepEqual(optimize({ incomes, total: 10000, growth, rates }).deductions, [10000, 0, 0]);
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  assert.deepEqual(optimize({ incomes, total: 10000, growth, rates: flat(incomes) }).deductions, [10000, 0, 0]);
 });
 
 test('level income with no return still deducts in the first year', () => {
   const incomes = [90000, 90000];
-  const growth = growthFactors(incomes, 0, false, rates);
-  assert.deepEqual(optimize({ incomes, total: 5000, growth, rates }).deductions, [5000, 0]);
+  const growth = growthFactors(incomes, 0, false, flat(incomes));
+  assert.deepEqual(optimize({ incomes, total: 5000, growth, rates: flat(incomes) }).deductions, [5000, 0]);
 });
 
 test('income just above the surtax threshold holds back the surtaxed slice for next year', () => {
   // At $100,000 the first $1,409 deducted saves 31.48% and the rest 29.65%.
   // Next year's 31.48% slice grown one year less beats this year's 29.65% slice.
   const incomes = [100000, 100000, 100000];
-  const growth = growthFactors(incomes, 0.05, false, rates);
-  assert.deepEqual(optimize({ incomes, total: 10000, growth, rates }).deductions, [8600, 1400, 0]);
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  assert.deepEqual(optimize({ incomes, total: 10000, growth, rates: flat(incomes) }).deductions, [8600, 1400, 0]);
 });
 
 test('a much higher income next year defers the deduction', () => {
   const incomes = [60000, 200000];
-  const growth = growthFactors(incomes, 0.05, false, rates);
-  const plan = optimize({ incomes, total: 10000, growth, rates });
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes) });
   assert.deepEqual(plan.deductions, [0, 10000]);
-  assert.ok(plan.value > evaluate([10000, 0], incomes, growth, rates).value);
+  assert.ok(plan.value > evaluate([10000, 0], incomes, growth, flat(incomes)).value);
 });
 
 test('the recommended plan is never worth less than deducting everything now', () => {
   for (const incomes of [[45000, 52000, 75000], [72500, 73000], [230000, 90000, 260000]]) {
-    const growth = growthFactors(incomes, 0.06, true, rates);
-    const plan = optimize({ incomes, total: 23450, growth, rates });
-    const allNow = evaluate([23450, ...incomes.slice(1).map(() => 0)], incomes, growth, rates);
+    const growth = growthFactors(incomes, 0.06, true, flat(incomes));
+    const plan = optimize({ incomes, total: 23450, growth, rates: flat(incomes) });
+    const allNow = evaluate([23450, ...incomes.slice(1).map(() => 0)], incomes, growth, flat(incomes));
     assert.ok(plan.value >= allNow.value - 0.01, `${incomes}: ${plan.value} < ${allNow.value}`);
   }
 });
 
 test('a total that is not a multiple of the step is fully allocated', () => {
   const incomes = [90000, 120000];
-  const growth = growthFactors(incomes, 0.05, false, rates);
-  const plan = optimize({ incomes, total: 10050, growth, rates });
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10050, growth, rates: flat(incomes) });
   assert.equal(plan.deductions[0] + plan.deductions[1], 10050);
 });
 
 test('deductions that save no tax stay unclaimed', () => {
-  const plan = optimize({ incomes: [10000], total: 5000, growth: [1], rates });
+  const plan = optimize({ incomes: [10000], total: 5000, growth: [1], rates: [rates] });
   assert.deepEqual(plan.deductions, [0]);
 });
 
 test('a taxable account grows a refund less than a TFSA', () => {
   const incomes = [100000, 100000, 100000];
-  const tfsa = growthFactors(incomes, 0.05, false, rates);
-  const taxable = growthFactors(incomes, 0.05, true, rates);
+  const tfsa = growthFactors(incomes, 0.05, false, flat(incomes));
+  const taxable = growthFactors(incomes, 0.05, true, flat(incomes));
   near(tfsa[0], 1.05 ** 2);
   assert.equal(tfsa[2], 1);
   assert.ok(taxable[0] > 1 && taxable[0] < tfsa[0]);

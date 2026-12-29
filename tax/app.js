@@ -315,6 +315,7 @@ function render() {
       <div class="stat"><span>Refund for ${year}</span><b>${money(plan.refunds[0])}</b></div>
       ${rrspPart.best === undefined ? '' : `<div class="stat"><span>RRSP to put in for ${year}</span><b>${money(rrspPart.best)}</b></div>`}
     </div>
+    <p><button type="button" data-copy>Copy link to this report</button></p>
     <div class="plan">
       <h2>Recommended plan</h2>
       ${advice}
@@ -364,8 +365,24 @@ form.addEventListener('input', () => {
   clearTimeout(pending);
   pending = setTimeout(render, 150);
 });
+
+async function copyLink(button) {
+  try {
+    saveToAddress();
+    await navigator.clipboard.writeText(location.href);
+    button.textContent = 'Link copied';
+  } catch {
+    button.textContent = 'Could not copy. Copy the link from the address bar.';
+  }
+}
+
 // A button in the results that carries an RRSP figure puts it in the RRSP room used box.
 results.addEventListener('click', ({ target }) => {
+  const copy = target.closest('[data-copy]');
+  if (copy) {
+    copyLink(copy);
+    return;
+  }
   const button = target.closest('[data-rrsp]');
   if (!button) return;
   form.elements.rrsp.value = button.dataset.rrsp;

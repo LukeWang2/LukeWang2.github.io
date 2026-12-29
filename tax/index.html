@@ -8,12 +8,24 @@
     body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 46rem; padding: 1rem; }
     fieldset { border: 0; display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); margin: 0 0 1rem; padding: 0; }
     legend { font-weight: 600; padding: 0; }
-    label { display: grid; gap: 0.25rem; }
+    label { align-content: start; display: grid; gap: 0.25rem; }
     input, select { font: inherit; padding: 0.25rem; }
     table { border-collapse: collapse; width: 100%; }
     th, td { border-bottom: 1px solid #ccc; padding: 0.25rem 0.5rem; text-align: right; }
     th:first-child, td:first-child { text-align: left; }
-    svg { border: 1px solid #ccc; width: 100%; }
+    small { color: #555; }
+    [hidden] { display: none; }
+    summary { border: 1px solid #767676; border-radius: 4px; cursor: pointer; display: inline-block; margin: 0.5rem 0 0.75rem; padding: 0.25rem 0.75rem; }
+    details[open] .closed, details:not([open]) .open { display: none; }
+    figure { margin: 1.5rem 0; }
+    svg { display: block; width: 100%; }
+    svg text { fill: #333; font-size: 12px; }
+    svg .value { paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+    svg .grid { stroke: #ddd; }
+    .used { fill: #0057b8; }
+    .unused { fill: #c4c9cf; }
+    .plan { background: #eef5fc; border-left: 4px solid #0057b8; padding: 0.25rem 1rem; }
+    .scroll { overflow-x: auto; }
     .notice { background: #fff4ce; padding: 0.5rem; }
     .error { color: #b00020; }
   </style>
@@ -32,31 +44,67 @@
       <legend>Tax year</legend>
       <label>Tax year <select name="year"></select></label>
       <label>Employment income <input name="income" type="number" min="0" step="1000" value="90000"></label>
-      <label>Inflation for years without official rates (%)
+      <label>Inflation
         <input name="inflation" type="number" min="0" max="20" step="0.1" value="2">
+        <small>Percent a year. Raises your income in later years and estimates tax brackets for years without official rates.</small>
       </label>
     </fieldset>
     <fieldset>
-      <legend>Contributions</legend>
-      <label>RRSP deduction limit <input name="rrspRoom" type="number" min="0" step="100" value="20000"></label>
-      <label>RRSP contributions to deduct <input name="rrsp" type="number" min="0" step="100" value="10000"></label>
-      <label>FHSA participation room <input name="fhsaRoom" type="number" min="0" step="100" value="8000"></label>
-      <label>FHSA contributions to deduct <input name="fhsa" type="number" min="0" step="100" value="8000"></label>
+      <legend>RRSP</legend>
+      <label>RRSP room
+        <input name="rrspRoom" type="number" min="0" step="100" value="20000">
+        <small>The most you can deduct this year. Your notice of assessment calls it the "RRSP deduction limit".</small>
+      </label>
+      <label>RRSP room used
+        <input name="rrsp" type="number" min="0" step="100" value="10000">
+        <small>Put in but yet to be deducted. Leave out amounts claimed on earlier returns, which your RRSP room already excludes.</small>
+      </label>
+      <label>RRSP put in each later year
+        <input name="rrspLater" type="number" min="0" step="100" value="5000">
+        <small>What you plan to put in every year after this one, limited to your room. This year's amounts go in RRSP room used.</small>
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>FHSA</legend>
+      <label>Year you opened your FHSA
+        <select name="fhsaOpened"></select>
+        <small id="fhsa-hint"></small>
+      </label>
+      <label>FHSA room used
+        <input name="fhsaUsed" type="number" min="0" step="100" value="8000">
+        <small>Everything you have put in since you opened it.</small>
+      </label>
+      <label>FHSA already deducted
+        <input name="fhsaDeducted" type="number" min="0" step="100" value="0">
+        <small>The part of that you claimed on earlier returns.</small>
+      </label>
+      <label>FHSA put in each later year
+        <input name="fhsaLater" type="number" min="0" step="100" value="8000">
+        <small>What you plan to put in every year after this one, limited to your room. This year's amounts go in FHSA room used.</small>
+      </label>
     </fieldset>
     <fieldset>
       <legend>Investing the refund</legend>
       <label>Expected annual return (%) <input name="return" type="number" min="0" max="50" step="0.1" value="5"></label>
-      <label>Refund is invested in
-        <select name="account">
-          <option value="tfsa">TFSA</option>
-          <option value="taxable">Non-registered account</option>
-        </select>
-      </label>
       <label>Years to plan over <input name="horizon" type="number" min="1" max="10" step="1" value="5"></label>
+      <label>TFSA room
+        <input name="tfsaRoom" type="number" min="0" step="100" value="7000">
+        <small>Room left at the end of the tax year above. A refund arrives the year after its return and goes into your TFSA until the room runs out, then into a non-registered account.</small>
+      </label>
+      <label>TFSA room added each later year
+        <input name="tfsaLater" type="number" min="0" step="100" value="7000">
+        <small>The part of each year's new room that is left for refunds. Unused room carries forward. Enter 0 in both boxes if you fill your TFSA from other savings.</small>
+      </label>
     </fieldset>
-    <fieldset id="later-incomes">
-      <legend>Income in later years (blank uses the first year's income)</legend>
-    </fieldset>
+    <div id="later">
+      <p>Income in later years is estimated: each year is the year before it raised by inflation.</p>
+      <details>
+        <summary><span class="closed">Show all years</span><span class="open">Hide years</span></summary>
+        <fieldset id="later-incomes">
+          <legend>An amount you enter replaces the estimate from that year on</legend>
+        </fieldset>
+      </details>
+    </div>
   </form>
 
   <section id="results" aria-live="polite"></section>
@@ -65,8 +113,13 @@
   <ul>
     <li>Federal and Ontario income tax on employment income for an Ontario resident, including CPP and EI credits, the Ontario surtax and the Ontario Health Premium.</li>
     <li>Each year of the plan uses its own rates: official figures where they are loaded, and the latest official figures indexed by the inflation input for later years. Enter each income and the return in that year's own dollars.</li>
-    <li>A refund in a non-registered account has its yearly return taxed as a capital gain at that year's marginal rate.</li>
-    <li>Outside the estimate: income-tested benefits such as the Canada Child Benefit and GST/HST credit, the Ontario low-income tax reduction, other income and deductions, and tax on later withdrawals.</li>
+    <li>A later year's income is the year before it raised by the inflation input, unless you enter one.</li>
+    <li>FHSA room left is the most it can be. Unused room above the carry-forward limit does not carry into the next year, so check CRA My Account if you have skipped years.</li>
+    <li>What you put in during later years is the same amount each year, limited by your room. It goes in by that year's deadline and can be deducted from that year on.</li>
+    <li>FHSA room for later years adds the annual limit plus up to one year of unused room, until the lifetime limit.</li>
+    <li>RRSP room for later years adds 18% of the previous year's income, up to the annual limit, with no pension adjustment.</li>
+    <li>A refund arrives the year after its return. It goes into the TFSA room you have left then, and the rest into a non-registered account, where the yearly return is taxed as a capital gain at that year's marginal rate.</li>
+    <li>Outside the estimate: income-tested benefits such as the Canada Child Benefit and GST/HST credit, the Ontario low-income tax reduction, other income and deductions, the 1% a month charge on excess contributions, and tax on later withdrawals.</li>
   </ul>
   <p>This is an estimate for planning, not tax advice.</p>
 </main>

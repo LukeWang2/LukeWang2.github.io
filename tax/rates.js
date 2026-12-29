@@ -9,6 +9,8 @@ const SOURCES = [
   'https://tax-services.ca/income-tax/ontario-tax-brackets',
   'https://discoverairdrie.com/articles/federal-tax-and-benefit-changes-what-airdrie-residents-need-to-know-for-2027',
   'https://www.scotiabank.com/ca/en/personal/advice-plus/features/posts.understanding-fhsa-contribution-limits.html',
+  'https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/rrsps-related-plans/contributing-a-rrsp-prpp/contributions-affect-your-rrsp-prpp-deduction-limit.html',
+  'https://www.ratehub.ca/investing/rrsp-contribution-limit',
 ];
 
 export const RATES = {
@@ -31,7 +33,9 @@ export const RATES = {
     cpp: { exemption: 3500, ympe: 76700, yampe: 87400, rate: 0.0575, baseRate: 0.0475, secondRate: 0.04 },
     ei: { maxInsurable: 70800, rate: 0.0164 },
     capitalGainsInclusion: 0.5,
-    fhsa: { annualLimit: 8000, carryForwardCap: 8000 },
+    // New room each year is this share of the previous year's income, up to the dollar limit.
+    rrsp: { earnedIncomeRate: 0.18, dollarLimit: 35390, excessAllowance: 2000 },
+    fhsa: { firstYear: 2023, annualLimit: 8000, carryForwardCap: 8000, lifetimeLimit: 40000 },
   },
   2026: {
     verified: true,
@@ -53,7 +57,8 @@ export const RATES = {
     cpp: { exemption: 3500, ympe: 74600, yampe: 85000, rate: 0.0595, baseRate: 0.0495, secondRate: 0.04 },
     ei: { maxInsurable: 68900, rate: 0.0163 },
     capitalGainsInclusion: 0.5,
-    fhsa: { annualLimit: 8000, carryForwardCap: 8000 },
+    rrsp: { earnedIncomeRate: 0.18, dollarLimit: 33810, excessAllowance: 2000 },
+    fhsa: { firstYear: 2023, annualLimit: 8000, carryForwardCap: 8000, lifetimeLimit: 40000 },
   },
 };
 
@@ -87,5 +92,6 @@ export function ratesFor(year, inflation) {
     },
     cpp: { ...base.cpp, ympe: index(base.cpp.ympe), yampe: index(base.cpp.yampe) },
     ei: { ...base.ei, maxInsurable: index(base.ei.maxInsurable) },
+    rrsp: { ...base.rrsp, dollarLimit: index(base.rrsp.dollarLimit) },
   };
 }

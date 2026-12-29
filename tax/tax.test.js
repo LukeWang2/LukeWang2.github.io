@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RATES, ratesFor } from './rates.js';
-import { evaluate, growthFactors, healthPremium, incomeTax, optimize, refund, rrspDeadline } from './tax.js';
+import {
+  deductionCaps, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
+  healthPremium, incomeTax, optimize, projectIncomes, refund, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
+} from './tax.js';
 
 const rates = ratesFor(2026, 0.02);
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} is not ${expected}`);
@@ -102,6 +105,183 @@ test('deductions that save no tax stay unclaimed', () => {
   assert.deepEqual(plan.deductions, [0]);
 });
 
+test('later incomes rise with inflation from the latest entered income', () => {
+  assert.deepEqual(projectIncomes(100000, [null, 150000, null], 0.02), [100000, 102000, 150000, 153000]);
+  assert.deepEqual(projectIncomes(100000, [0, null], 0.02), [100000, 0, 0]);
+});
+
+test('new RRSP room is 18% of the previous year\'s income up to the dollar limit', () => {
+  const byYear = [rates, ratesFor(2027, 0.02), ratesFor(2028, 0.02)];
+  assert.deepEqual(rrspRoomByYear(5000, [100000, 300000, 0], byYear), [5000, 23000, 23000 + Math.round(35390 * 1.02)]);
+});
+
+test('contributions above this year\'s cap wait for a later year', () => {
+  const incomes = [90000, 90000, 90000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes), caps: [6000, 6000, 9000] });
+  assert.deepEqual(plan.deductions, [6000, 0, 3000]);
+});
+
+test('a cap between steps still deducts as early as allowed', () => {
+  const incomes = [90000, 90000];
+  const caps = [6050, 10000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes), caps });
+  assert.deepEqual(plan.deductions, [6050, 3950]);
+  assert.deepEqual(plan.deductions, earliestDeductions(caps));
+});
+
+test('contributions above the last cap stay unclaimed', () => {
+  const incomes = [90000, 90000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes), caps: [0, 4000] });
+  assert.deepEqual(plan.deductions, [0, 4000]);
+});
+
+test('a higher income later still defers the deduction under a cap', () => {
+  const incomes = [60000, 200000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes), caps: [10000, 10000] });
+  assert.deepEqual(plan.deductions, [0, 10000]);
+});
+
+test('a remainder smaller than the step respects the cap', () => {
+  const incomes = [90000, 90000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 6050, growth, rates: flat(incomes), caps: [6000, 6050] });
+  assert.deepEqual(plan.deductions, [6000, 50]);
+});
+
+test('FHSA room adds the annual limit each year up to the lifetime limit', () => {
+  const { fhsa } = rates;
+  assert.equal(fhsaRoomSoFar(1, fhsa), 8000);
+  assert.equal(fhsaRoomSoFar(4, fhsa), 32000);
+  assert.equal(fhsaRoomSoFar(7, fhsa), 40000);
+});
+
+test('FHSA room left is the room so far less the room used', () => {
+  assert.equal(fhsaRoomLeft(1, 3000, rates.fhsa), 5000);
+  assert.equal(fhsaRoomLeft(2, 8000, rates.fhsa), 8000);
+});
+
+test('FHSA room left in one year is at most the annual limit plus the carry-forward limit', () => {
+  assert.equal(fhsaRoomLeft(4, 0, rates.fhsa), 16000);
+  assert.equal(fhsaRoomLeft(4, 8000, rates.fhsa), 16000);
+});
+
+test('FHSA room left stops at the lifetime limit', () => {
+  assert.equal(fhsaRoomLeft(6, 36000, rates.fhsa), 4000);
+  assert.equal(fhsaRoomLeft(9, 40000, rates.fhsa), 0);
+  assert.equal(fhsaRoomLeft(1, 9000, rates.fhsa), 0);
+});
+
+test('later RRSP amounts stop at the room left', () => {
+  assert.deepEqual(rrspLaterByYear(5000, 10000, [20000, 36000, 52000]), [5000, 5000]);
+  assert.deepEqual(rrspLaterByYear(20000, 10000, [20000, 36000, 52000]), [20000, 20000]);
+  assert.deepEqual(rrspLaterByYear(30000, 10000, [20000, 36000, 52000]), [26000, 16000]);
+  assert.deepEqual(rrspLaterByYear(5000, 30000, [20000, 32000, 44000]), [2000, 5000]);
+});
+
+test('later FHSA amounts stop at the lifetime limit', () => {
+  assert.deepEqual(fhsaLaterByYear(5, 8000, 0, 8000, rates.fhsa), [8000, 8000, 8000, 8000, 0]);
+  assert.deepEqual(fhsaLaterByYear(2, 8000, 0, 36000, rates.fhsa), [4000, 0]);
+});
+
+test('a one-year plan has no later amounts', () => {
+  assert.deepEqual(fhsaLaterByYear(0, 8000, 0, 8000, rates.fhsa), []);
+  assert.deepEqual(rrspLaterByYear(5000, 10000, [20000]), []);
+});
+
+test('deduction caps count every FHSA dollar and the RRSP dollars within room', () => {
+  assert.deepEqual(deductionCaps([10000, 15000, 20000], [8000, 16000, 24000], [20000, 36000, 52000]), [18000, 31000, 44000]);
+  assert.deepEqual(deductionCaps([30000, 35000], [8000, 16000], [20000, 36000]), [28000, 51000]);
+});
+
+test('each year claims FHSA dollars before RRSP dollars', () => {
+  assert.deepEqual(fhsaShares([18000, 5500, 20500], [8000, 16000, 24000]), [8000, 5500, 10500]);
+  assert.deepEqual(fhsaShares([0, 3000, 30000], [8000, 8000, 8000]), [0, 3000, 5000]);
+});
+
+test('later FHSA amounts use one year of carried room', () => {
+  assert.deepEqual(fhsaLaterByYear(3, 16000, 8000, 0, rates.fhsa), [16000, 8000, 8000]);
+  assert.deepEqual(fhsaLaterByYear(3, 4000, 16000, 0, rates.fhsa), [4000, 4000, 4000]);
+  assert.deepEqual(fhsaLaterByYear(2, 20000, 0, 0, rates.fhsa), [8000, 8000]);
+});
+
+test('an amount put in during a later year is deducted from that year on', () => {
+  const incomes = [200000, 60000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes), caps: [5000, 10000] });
+  assert.deepEqual(plan.deductions, [5000, 5000]);
+});
+
+test('each refund fills the TFSA room left before the non-registered account', () => {
+  const incomes = [100000, 100000, 100000];
+  const taxable = growthFactors(incomes, 0.05, true, flat(incomes));
+  const shelter = { growth: growthFactors(incomes, 0.05, false, flat(incomes)), room: [2000, 3000, 3000] };
+  const plan = evaluate([10000, 10000, 0], incomes, taxable, flat(incomes), shelter);
+  near(plan.sheltered[0], 2000);
+  near(plan.sheltered[1], 1000);
+  near(plan.values[0], 2000 * shelter.growth[0] + (plan.refunds[0] - 2000) * taxable[0]);
+  near(plan.values[1], 1000 * shelter.growth[1] + (plan.refunds[1] - 1000) * taxable[1]);
+});
+
+test('with room for every refund a plan is worth what it is worth in a TFSA', () => {
+  const incomes = [60000, 90000, 130000];
+  const taxable = growthFactors(incomes, 0.05, true, flat(incomes));
+  const tfsa = growthFactors(incomes, 0.05, false, flat(incomes));
+  const caps = [18000, 31000, 44000];
+  const sheltered = optimize({ incomes, total: 44000, growth: taxable, rates: flat(incomes), caps, shelter: { growth: tfsa, room: [1e6, 1e6, 1e6] } });
+  const allTfsa = optimize({ incomes, total: 44000, growth: tfsa, rates: flat(incomes), caps });
+  assert.deepEqual(sheltered.deductions, allTfsa.deductions);
+  near(sheltered.value, allTfsa.value);
+});
+
+test('with no TFSA room a plan is worth what it is worth in a non-registered account', () => {
+  const incomes = [60000, 90000, 130000];
+  const taxable = growthFactors(incomes, 0.05, true, flat(incomes));
+  const tfsa = growthFactors(incomes, 0.05, false, flat(incomes));
+  const caps = [18000, 31000, 44000];
+  const none = optimize({ incomes, total: 44000, growth: taxable, rates: flat(incomes), caps, shelter: { growth: tfsa, room: [0, 0, 0] } });
+  const allTaxable = optimize({ incomes, total: 44000, growth: taxable, rates: flat(incomes), caps });
+  assert.deepEqual(none.deductions, allTaxable.deductions);
+  near(none.value, allTaxable.value);
+});
+
+test('a plan with some TFSA room is worth between the two', () => {
+  const incomes = [100000, 100000, 100000, 100000];
+  const taxable = growthFactors(incomes, 0.08, true, flat(incomes));
+  const tfsa = growthFactors(incomes, 0.08, false, flat(incomes));
+  const args = { incomes, total: 40000, rates: flat(incomes) };
+  const some = optimize({ ...args, growth: taxable, shelter: { growth: tfsa, room: [3000, 3000, 3000, 3000] } });
+  assert.ok(some.value > optimize({ ...args, growth: taxable }).value);
+  assert.ok(some.value < optimize({ ...args, growth: tfsa }).value);
+  near(some.sheltered.reduce((a, b) => a + b, 0), 3000);
+});
+
+test('part of a deduction moves to a later year whose refund still fits in TFSA room', () => {
+  // The 2026 refund fills the $2,500 of room open in 2027, so a 2027 refund is the next one to grow untaxed.
+  const incomes = [112000, 112000, 118000, 118000];
+  const byYear = incomes.map((_, i) => ratesFor(2026 + i, 0.02));
+  const shelter = { growth: growthFactors(incomes, 0.12, false, byYear), room: [2500, 5000, 8000, 11000] };
+  const growth = growthFactors(incomes, 0.12, true, byYear);
+  const plan = optimize({ incomes, total: 45000, growth, rates: byYear, step: 1000, caps: [30000, 30000, 45000, 45000], shelter });
+  assert.deepEqual(plan.deductions, [28000, 2000, 15000, 0]);
+});
+
+test('a plan with TFSA room keeps to the caps when the total is between steps', () => {
+  const incomes = [112000, 112000, 118000, 118000];
+  const byYear = incomes.map((_, i) => ratesFor(2026 + i, 0.02));
+  const caps = [30000, 30000, 45050, 45050];
+  const shelter = { growth: growthFactors(incomes, 0.12, false, byYear), room: [2500, 5000, 8000, 11000] };
+  const growth = growthFactors(incomes, 0.12, true, byYear);
+  const plan = optimize({ incomes, total: 45050, growth, rates: byYear, step: 1000, caps, shelter });
+  const deductedBy = plan.deductions.map((_, year) => plan.deductions.slice(0, year + 1).reduce((a, b) => a + b, 0));
+  assert.equal(deductedBy.at(-1), 45050);
+  assert.ok(deductedBy.every((deducted, year) => deducted <= caps[year]), `${plan.deductions}`);
+  assert.ok(plan.deductions.every((deduction) => deduction >= 0), `${plan.deductions}`);
+});
+
 test('a taxable account grows a refund less than a TFSA', () => {
   const incomes = [100000, 100000, 100000];
   const tfsa = growthFactors(incomes, 0.05, false, flat(incomes));
@@ -149,6 +329,7 @@ test('every rates entry is well formed', () => {
     assert.ok(ascending(entry.ontario.healthPremium), `${year} health premium order`);
     assert.ok(entry.federal.basicPersonalMax >= entry.federal.basicPersonalMin, `${year} basic personal amount`);
     assert.ok(entry.cpp.yampe > entry.cpp.ympe, `${year} CPP ceilings`);
+    assert.ok(entry.rrsp.dollarLimit > 0, `${year} RRSP dollar limit`);
   }
 });
 

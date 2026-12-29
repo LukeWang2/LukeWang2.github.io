@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Travels · Luke Wang</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f3f5f8; --card: #ffffff; --text: #18222d; --muted: #586474; --line: #dbe1e8; --land: #d3dae3;
+      --from: hsl(215 85% 45%); --to: hsl(335 85% 48%);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0f14; --card: #151c25; --text: #e6ebf1; --muted: #9ba8b7; --line: #2d3947; --land: #2c3846;
+        --from: hsl(215 90% 68%); --to: hsl(335 90% 70%);
+      }
+    }
+    * { box-sizing: border-box; }
+    body { background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; margin: 0; }
+    main { margin: 0 auto; max-width: 76rem; padding: 1.5rem; }
+    .home { color: var(--muted); font-size: 0.9rem; text-decoration: none; }
+    .home:hover { color: var(--text); }
+    h1 {
+      background: linear-gradient(90deg, var(--from), var(--to)); -webkit-background-clip: text; background-clip: text; color: transparent;
+      display: inline-block; font-size: clamp(2.25rem, 7vw, 3.5rem); font-weight: 800; line-height: 1.1; margin: 0.25rem 0 0;
+    }
+    .notice { background: #fff4ce; border-radius: 8px; color: #4d3a00; padding: 0.5rem 0.75rem; }
+    [hidden] { display: none !important; }
+    .map-wrap { position: relative; }
+    #caption {
+      background: var(--card); background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); border-radius: 999px;
+      font-weight: 600; left: 0.75rem; margin: 0; padding: 0.25rem 0.7rem; pointer-events: none; position: absolute;
+      top: 0.75rem; z-index: 1;
+    }
+    .home:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+    #map {
+      aspect-ratio: 10000 / 4867; border-radius: 12px; box-shadow: 0 0 0 1px var(--line); cursor: grab; display: block;
+      touch-action: pan-y; user-select: none; -webkit-user-select: none; width: 100%;
+    }
+    #map.dragging { cursor: grabbing; }
+    @media (max-width: 40rem) { #map { aspect-ratio: 4 / 3; } }
+    .ocean { fill: var(--card); }
+    .country { fill: var(--land); stroke: var(--card); stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+    .visited, .dot { fill: url(#visited); }
+    .country:hover { opacity: 0.8; }
+    .selected { stroke: var(--text); stroke-width: 1.6; }
+    .dot { stroke: var(--card); stroke-width: 1; vector-effect: non-scaling-stroke; }
+    #from { stop-color: var(--from); }
+    #to { stop-color: var(--to); }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="home" href="/">&larr; Luke Wang</a>
+    <br>
+    <h1>Travels</h1>
+    <noscript><p class="notice">The map is drawn with JavaScript, which is turned off in this browser.</p></noscript>
+    <p id="unknown" class="notice" hidden></p>
+    <div class="map-wrap">
+      <output id="caption" aria-live="polite" hidden></output>
+      <svg id="map" role="img">
+        <defs>
+          <linearGradient id="visited" gradientUnits="userSpaceOnUse" y2="0">
+            <stop id="from" offset="0.15"/>
+            <stop id="to" offset="0.9"/>
+          </linearGradient>
+        </defs>
+        <path class="ocean"/>
+        <g id="countries"></g>
+        <g id="dots"></g>
+      </svg>
+    </div>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -27,8 +27,8 @@ function payroll(income, { cpp, ei }) {
   };
 }
 
-// Federal and Ontario income tax on employment income after an RRSP or FHSA deduction.
-export function incomeTax(income, deduction, rates) {
+// The parts of federal and Ontario income tax on employment income after an RRSP or FHSA deduction.
+export function taxParts(income, deduction, rates) {
   const { federal, ontario } = rates;
   const { creditable, deductible } = payroll(income, rates);
   const taxable = Math.max(0, income - deductible - deduction);
@@ -45,11 +45,77 @@ export function incomeTax(income, deduction, rates) {
   const ontarioTax = Math.max(0, bracketTax(taxable, ontario.brackets) - ontarioCredits);
   const surtax = sum(ontario.surtax.map(([over, rate]) => rate * Math.max(0, ontarioTax - over)));
 
-  return federalTax + ontarioTax + surtax + healthPremium(taxable, ontario.healthPremium);
+  return { federal: federalTax, ontario: ontarioTax, surtax, healthPremium: healthPremium(taxable, ontario.healthPremium) };
 }
+
+export const incomeTax = (income, deduction, rates) => sum(Object.values(taxParts(income, deduction, rates)));
 
 export const refund = (income, deduction, rates) =>
   incomeTax(income, 0, rates) - incomeTax(income, deduction, rates);
+
+// Runs of RRSP dollars that get the same share back as a refund, from the first dollar put in up to `room`.
+// `before` is deducted ahead of the RRSP. Each run has the dollars it covers, its `rate`, the `refund` on every
+// RRSP dollar up to its end, and in `changes` the parts of the tax whose rate differs in the next run.
+export function refundSteps(income, before, room, rates) {
+  // Tax saved per dollar by each part of the tax on the next cent of RRSP after `amount`.
+  const slopes = (amount) => {
+    const here = taxParts(income, before + amount, rates);
+    const next = taxParts(income, before + amount + 0.01, rates);
+    return Object.fromEntries(Object.keys(here).map((part) => [part, (here[part] - next[part]) / 0.01]));
+  };
+  const rate = (amount) => sum(Object.values(slopes(amount)));
+  const lastDollar = Math.ceil(room) - 1;
+
+  const steps = [];
+  for (let from = 0; from < room;) {
+    // The run's rate is read half a dollar in, past a rate change that falls within its first cent.
+    const here = slopes(from + 0.5);
+    const stepRate = sum(Object.values(here));
+    const differs = (amount) => Math.abs(rate(amount) - stepRate) > EPSILON;
+    // Looks ahead $100 at a time, then narrows to the first dollar with another rate.
+    let to = room;
+    for (let same = from; same < lastDollar;) {
+      let probe = Math.min(same + 100, lastDollar);
+      if (!differs(probe)) {
+        same = probe;
+        continue;
+      }
+      while (probe - same > 1) {
+        const middle = Math.floor((same + probe) / 2);
+        if (differs(middle)) probe = middle; else same = middle;
+      }
+      to = probe;
+      break;
+    }
+
+    const next = to < room ? slopes(to + 0.5) : here;
+    const changed = Object.keys(here).filter((part) => Math.abs(next[part] - here[part]) > EPSILON);
+    steps.push({
+      from,
+      to,
+      rate: stepRate,
+      refund: incomeTax(income, before, rates) - incomeTax(income, before + to, rates),
+      // Leaves out the surtax when Ontario tax changes too.
+      changes: changed.filter((part) => part !== 'surtax' || !changed.includes('ontario')),
+    });
+    from = to;
+  }
+  return steps;
+}
+
+// The RRSP amount, at the end of one of `steps`, whose refund exceeds the tax on withdrawing it at `withdrawRate` by the most.
+export function bestRrspAmount(steps, withdrawRate) {
+  let best = 0;
+  let bestGain = 0;
+  for (const { to, refund: refunded } of steps) {
+    const gain = refunded - withdrawRate * to;
+    if (gain > bestGain + EPSILON) {
+      best = to;
+      bestGain = gain;
+    }
+  }
+  return best;
+}
 
 // Tax saved per dollar by the first $100 deducted.
 export const marginalRate = (income, rates) => refund(income, 100, rates) / 100;

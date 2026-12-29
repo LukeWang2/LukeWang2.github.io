@@ -225,6 +225,9 @@ function search({ incomes, total, growth, rates, step, caps, shelter }) {
   return deductions;
 }
 
+// The tax year whose return is being prepared on `today`: last year until the April 30 filing deadline, then this year.
+export const defaultTaxYear = (today) => today.getFullYear() - (today.getMonth() < 4 ? 1 : 0);
+
 // RRSP contributions count for a tax year until the 60th day of the next year, or the following Monday.
 export function rrspDeadline(taxYear) {
   const deadline = new Date(taxYear + 1, 0, 60);

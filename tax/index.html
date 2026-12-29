@@ -53,15 +53,15 @@
       <legend>RRSP</legend>
       <label>RRSP room ($)
         <input name="rrspRoom" type="number" min="0" step="100" value="20000">
-        <small>The most you can deduct this year. Your notice of assessment calls it the "RRSP deduction limit".</small>
+        <small>The most you can deduct for the tax year above. Your notice of assessment calls it the "RRSP deduction limit". <span id="rrsp-hint"></span></small>
       </label>
       <label>RRSP room used ($)
         <input name="rrsp" type="number" min="0" step="100" value="10000">
-        <small>Put in but yet to be deducted. Leave out amounts claimed on earlier returns, which your RRSP room already excludes.</small>
+        <small>What you have put in, or plan to by the deadline, and have yet to deduct. It can be less than your room. Leave out amounts claimed on earlier returns.</small>
       </label>
       <label>RRSP put in each later year ($)
         <input name="rrspLater" type="number" min="0" step="100" value="5000">
-        <small>What you plan to put in every year after this one, limited to your room. This year's amounts go in RRSP room used.</small>
+        <small>What you plan to put in every year after the tax year above, limited to your room. That year's amounts go in RRSP room used.</small>
       </label>
     </fieldset>
     <fieldset>
@@ -80,7 +80,7 @@
       </label>
       <label>FHSA put in each later year ($)
         <input name="fhsaLater" type="number" min="0" step="100" value="8000">
-        <small>What you plan to put in every year after this one, limited to your room. This year's amounts go in FHSA room used.</small>
+        <small>What you plan to put in every year after the tax year above, limited to your room. That year's amounts go in FHSA room used.</small>
       </label>
     </fieldset>
     <fieldset>

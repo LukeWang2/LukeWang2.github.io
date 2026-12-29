@@ -1,7 +1,7 @@
 import { RATES, ratesFor } from './rates.js';
 import {
-  deductionCaps, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors, incomeTax,
-  marginalRate, optimize, projectIncomes, refund, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
+  deductionCaps, defaultTaxYear, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
+  incomeTax, marginalRate, optimize, projectIncomes, refund, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
 } from './tax.js';
 
 const form = document.querySelector('form');
@@ -22,7 +22,7 @@ const thisYear = new Date().getFullYear();
 for (let year = firstYear; year <= Math.max(thisYear + 1, ...officialYears); year++) {
   form.elements.year.add(new Option(year, year));
 }
-form.elements.year.value = Math.max(thisYear, firstYear);
+form.elements.year.value = Math.max(defaultTaxYear(new Date()), firstYear);
 
 // One income input for each later year a plan can cover.
 for (let i = 1; i < maxYears; i++) {
@@ -148,6 +148,8 @@ function render() {
   const lastYear = year + incomes.length - 1;
   // One entry per plan year: official figures where loaded, the latest official figures indexed forward after that.
   const rates = incomes.map((_, i) => ratesFor(year + i, inflation));
+  document.getElementById('rrsp-hint').textContent =
+    `Each later year adds ${percent(rates[0].rrsp.earnedIncomeRate)} of the income of the year before, up to that year's limit.`;
 
   const opened = readFhsaOpened(year, rates[0].fhsa);
   const errors = validate(year, opened, rates[0]);
@@ -197,12 +199,16 @@ function render() {
 
   // Each year's deduction is claimed from the FHSA first, which keeps the RRSP part within RRSP room.
   const fromFhsa = fhsaShares(plan.deductions, fhsaSoFar);
+  // Lists every return up to the last one with a deduction.
+  const lastDeduction = plan.deductions.findLastIndex((deduction) => deduction > 0);
   const actions = plan.deductions.map((deduction, i) => {
-    if (deduction === 0) return '';
+    const onReturn = `On your ${year + i} return, deduct`;
+    if (i > lastDeduction) return '';
+    if (deduction === 0) return `<li>${onReturn} <strong>nothing</strong>${caps[i] === 0 ? ', since nothing can be deducted yet' : ''}.</li>`;
     const fromRrsp = deduction - fromFhsa[i];
     const accounts = [fromFhsa[i] >= 0.5 && `FHSA ${money(fromFhsa[i])}`, fromRrsp >= 0.5 && `RRSP ${money(fromRrsp)}`];
     return `
-    <li>On your ${year + i} return, deduct <strong>${money(deduction)}</strong> (${accounts.filter(Boolean).join(', ')}) for a refund of ${money(plan.refunds[i])}.</li>`;
+    <li>${onReturn} <strong>${money(deduction)}</strong> (${accounts.filter(Boolean).join(', ')}) for a refund of ${money(plan.refunds[i])}.</li>`;
   });
 
   let advice = `<ul>${actions.join('')}</ul>`;
@@ -217,7 +223,7 @@ function render() {
   } else if (plan.deductions.some((deduction, i) => Math.abs(deduction - earliest.deductions[i]) >= 0.5)) {
     advice += `<p>This plan is worth less than ${money(1)} more than deducting ${earliestLabel}, so that works as well.</p>`;
   } else if (incomes.length > 1) {
-    advice += '<p>Deducting as early as you can is best here. No later year saves enough extra tax to make up for the growth an earlier refund earns.</p>';
+    advice += '<p>Deducting each amount as soon as it is allowed is best here. No later year saves enough extra tax to make up for the growth an earlier refund earns.</p>';
   }
 
   const charted = plan.deductions.flatMap((deducted, i) => {

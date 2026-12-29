@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RATES, ratesFor } from './rates.js';
 import {
-  deductionCaps, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
+  deductionCaps, defaultTaxYear, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
   healthPremium, incomeTax, optimize, projectIncomes, refund, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
 } from './tax.js';
 
@@ -331,6 +331,13 @@ test('every rates entry is well formed', () => {
     assert.ok(entry.cpp.yampe > entry.cpp.ympe, `${year} CPP ceilings`);
     assert.ok(entry.rrsp.dollarLimit > 0, `${year} RRSP dollar limit`);
   }
+});
+
+test('the default tax year is last year until the April 30 filing deadline', () => {
+  assert.equal(defaultTaxYear(new Date(2026, 11, 28)), 2026);
+  assert.equal(defaultTaxYear(new Date(2027, 0, 1)), 2026);
+  assert.equal(defaultTaxYear(new Date(2027, 3, 30)), 2026);
+  assert.equal(defaultTaxYear(new Date(2027, 4, 1)), 2027);
 });
 
 test('RRSP deadline is the 60th day of the next year, moved off a weekend', () => {

@@ -33,6 +33,8 @@ for (let i = 1; i < maxYears; i++) {
   laterIncomes.append(label);
 }
 const laterLabels = [...laterIncomes.querySelectorAll('label')];
+const laterInputs = laterLabels.map(({ lastChild }) => lastChild);
+const startYear = form.elements.year.value;
 
 // Shows an income input for each later year of the plan and returns the income for every year.
 function readIncomes(year, inflation) {
@@ -210,6 +212,7 @@ function render() {
     `Each later year adds ${percent(rates[0].rrsp.earnedIncomeRate)} of the income of the year before, up to that year's limit.`;
 
   const opened = readFhsaOpened(year, rates[0].fhsa);
+  saveToAddress();
   const errors = validate(year, opened, rates[0]);
   if (errors.length) {
     results.innerHTML = errors.map((error) => `<p class="error" role="alert">${error}</p>`).join('');
@@ -372,4 +375,52 @@ results.addEventListener('click', ({ target }) => {
 form.addEventListener('change', ({ target }) => {
   if (target.max && Number(target.value) > Number(target.max)) target.value = target.max;
 });
+
+// The address after the # holds every input, so a bookmark or shared link restores the estimate.
+// Browsers keep that part of an address from servers.
+const namedControls = () => [...form.elements].filter(({ name }) => name);
+
+function saveToAddress() {
+  const params = new URLSearchParams(namedControls().map(({ name, value }) => [name, value]));
+  laterInputs.forEach((input, i) => { if (input.value !== '') params.set(`later${i}`, input.value); });
+  history.replaceState(null, '', `#${params}`);
+}
+
+function restoreFromAddress() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  // A select takes a saved value only when it offers that option. A number box takes it when the box keeps it
+  // as a number, and is held to the box's limits, as the calculation does.
+  const restore = (control, value) => {
+    if (value === null) return;
+    if (control.tagName === 'SELECT') {
+      if ([...control.options].some((option) => option.value === value)) control.value = value;
+      return;
+    }
+    const before = control.value;
+    control.value = value;
+    if (control.value !== value || !Number.isFinite(Number(control.value))) control.value = before;
+    if (control.value !== '' && control.max && Number(control.value) > Number(control.max)) control.value = control.max;
+    if (control.value !== '' && control.min && Number(control.value) < Number(control.min)) control.value = control.min;
+  };
+
+  // Boxes the link does not mention go back to their starting values.
+  namedControls().filter(({ tagName }) => tagName !== 'SELECT').forEach((control) => { control.value = control.defaultValue; });
+  laterInputs.forEach((input) => { input.value = ''; });
+
+  form.elements.year.value = startYear;
+  restore(form.elements.year, params.get('year'));
+  const year = Number(form.elements.year.value);
+  readFhsaOpened(year, ratesFor(year, 0).fhsa);
+  form.elements.fhsaOpened.value = String(year);
+  restore(form.elements.fhsaOpened, params.get('fhsaOpened'));
+  namedControls().forEach((control) => restore(control, params.get(control.name)));
+  laterInputs.forEach((input, i) => restore(input, params.get(`later${i}`)));
+  if (laterInputs.some((input) => input.value !== '')) document.querySelector('#later details').open = true;
+}
+
+window.addEventListener('hashchange', () => {
+  restoreFromAddress();
+  render();
+});
+restoreFromAddress();
 render();

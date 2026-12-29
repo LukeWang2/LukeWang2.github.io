@@ -1,7 +1,7 @@
 import { RATES, ratesFor } from './rates.js';
 import {
-  deductionCaps, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors, incomeTax,
-  marginalRate, optimize, projectIncomes, refund, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
+  deductionCaps, defaultTaxYear, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
+  incomeTax, marginalRate, optimize, projectIncomes, refund, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
 } from './tax.js';
 
 const form = document.querySelector('form');
@@ -22,7 +22,7 @@ const thisYear = new Date().getFullYear();
 for (let year = firstYear; year <= Math.max(thisYear + 1, ...officialYears); year++) {
   form.elements.year.add(new Option(year, year));
 }
-form.elements.year.value = Math.max(thisYear, firstYear);
+form.elements.year.value = Math.max(defaultTaxYear(new Date()), firstYear);
 
 // One income input for each later year a plan can cover.
 for (let i = 1; i < maxYears; i++) {

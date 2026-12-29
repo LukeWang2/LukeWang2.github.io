@@ -7,34 +7,38 @@
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #f3f5f8; --card: #ffffff; --text: #18222d; --muted: #586474; --line: #dbe1e8;
+      --bg: #f3f5f8; --text: #18222d; --muted: #586474; --line: #dbe1e8;
+      --name: linear-gradient(90deg, hsl(215 85% 45%), hsl(335 85% 48%));
     }
     @media (prefers-color-scheme: dark) {
-      :root { --bg: #0b0f14; --card: #19212b; --text: #e6ebf1; --muted: #9ba8b7; --line: #2d3947; }
+      :root {
+        --bg: #0b0f14; --text: #e6ebf1; --muted: #9ba8b7; --line: #2d3947;
+        --name: linear-gradient(90deg, hsl(215 90% 68%), hsl(335 90% 70%));
+      }
     }
     * { box-sizing: border-box; }
     body { background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; margin: 0; }
     .hero {
-      display: grid; gap: 1rem; grid-template-rows: auto 1fr auto; justify-items: center;
-      min-height: 100vh; min-height: 100svh; padding: 1.5rem; position: relative; touch-action: pan-y;
+      align-content: center; display: grid; gap: 1.25rem; justify-items: center;
+      min-height: 100vh; min-height: 100svh; padding: 2rem 1.5rem; position: relative; touch-action: pan-y;
     }
     canvas { height: 100%; inset: 0; position: absolute; width: 100%; }
     h1 {
-      align-self: center; grid-row: 2; background: linear-gradient(90deg, hsl(200 85% 50%), hsl(340 85% 55%));
-      -webkit-background-clip: text; background-clip: text; color: transparent;
+      background: var(--name); -webkit-background-clip: text; background-clip: text; color: transparent;
       font-size: clamp(3rem, 14vw, 11rem); font-weight: 800; line-height: 1.05; margin: 0; text-align: center;
     }
-    /* The canvas draws the name, so the heading stays for screen readers only. */
-    .live h1 { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; width: 1px; }
-    .hint { color: var(--muted); font-size: 0.9rem; grid-row: 1; margin: 0; position: relative; }
+    /* The canvas draws the name inside this box, so the box keeps the heading's place in the layout. */
+    .live h1 { aspect-ratio: 5 / 1; background: none; font-size: 1rem; max-height: 46svh; overflow: hidden; user-select: none; width: min(100%, 68rem); }
+    @media (max-width: 40rem) { .live h1 { aspect-ratio: 6 / 5; } }
+    .hint { color: var(--muted); font-size: 0.9rem; margin: 0; position: relative; text-align: center; }
     html:not(.live) .hint { display: none; }
-    nav { display: flex; flex-wrap: wrap; gap: 0.75rem; grid-row: 3; justify-content: center; position: relative; }
-    nav a {
-      background: var(--card); border: 1px solid var(--line); border-radius: 999px; color: var(--text);
-      font-weight: 600; padding: 0.55rem 1.1rem; text-decoration: none; transition: transform 0.15s;
-    }
-    nav a::after { content: " \2192"; }
-    nav a:hover { transform: translateY(-2px) rotate(-1deg); }
+    nav { border-top: 1px solid var(--line); display: grid; margin-top: 0.75rem; position: relative; width: min(100%, 36rem); }
+    nav a { align-items: baseline; border-bottom: 1px solid var(--line); color: var(--text); display: flex; gap: 1rem; padding: 0.7rem 0.25rem; text-decoration: none; }
+    nav b { font-weight: 600; }
+    nav span { color: var(--muted); flex: 1; font-size: 0.9rem; text-align: right; }
+    nav a::after { color: var(--muted); content: "\2192"; transition: transform 0.15s; }
+    nav a:hover b, nav a:focus-visible b { background: var(--name); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    nav a:hover::after, nav a:focus-visible::after { color: var(--text); transform: translateX(4px); }
     nav a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
     section { margin: 0 auto; max-width: 44rem; padding: 2rem 1.5rem; }
     section h2 { font-size: 1.4rem; margin: 0 0 0.5rem; }
@@ -45,36 +49,38 @@
     <canvas aria-hidden="true"></canvas>
     <h1>Luke Wang</h1>
     <p class="hint">Push the dots around. Tap or click to blow them up.</p>
-    <nav aria-label="Projects">
-      <a href="/tax/">Ontario RRSP and FHSA optimizer</a>
+    <!-- One row per page: <a href="/page/"><b>Title</b><span>A few words about it</span></a> -->
+    <nav aria-label="Pages">
+      <a href="/tax/"><b>Tax optimizer</b><span>Ontario RRSP and FHSA deductions</span></a>
     </nav>
   </header>
   <!-- Add sections here, for example: <section><h2>About</h2><p>A few lines.</p></section> -->
   <script>
     const hero = document.querySelector('.hero');
     const canvas = document.querySelector('canvas');
+    const heading = document.querySelector('h1');
     const ctx = canvas.getContext('2d');
     if (ctx && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       document.documentElement.classList.add('live');
-      const name = document.querySelector('h1').textContent.trim();
+      const name = heading.textContent.trim();
       const dark = matchMedia('(prefers-color-scheme: dark)');
       const pointer = { x: 0, y: 0, on: false };
       let dots = [], gap = 4, w = 0, h = 0, hue = 200, last = performance.now();
 
-      // Draws the name off screen and returns the grid points that fall inside its letters.
-      const sample = () => {
+      // Draws the name off screen inside the heading's box and returns the grid points that fall inside its letters.
+      const sample = (box) => {
         const off = document.createElement('canvas');
         off.width = Math.ceil(w);
         off.height = Math.ceil(h);
         const pen = off.getContext('2d', { willReadFrequently: true });
-        const lines = w < 640 ? name.split(' ') : [name];
+        const lines = box.width < box.height * 2.5 ? name.split(' ') : [name];
         pen.font = '800 100px system-ui, sans-serif';
         const widest = Math.max(...lines.map((line) => pen.measureText(line).width));
-        const size = Math.min(86 * w / widest, h * 0.5 / lines.length, 240);
+        const size = Math.min(96 * box.width / widest, box.height / (lines.length * 1.05 + 0.2));
         pen.font = `800 ${size}px system-ui, sans-serif`;
         pen.textAlign = 'center';
         pen.textBaseline = 'middle';
-        lines.forEach((line, i) => pen.fillText(line, w / 2, h * 0.45 + (i - (lines.length - 1) / 2) * size * 1.05));
+        lines.forEach((line, i) => pen.fillText(line, box.x + box.width / 2, box.y + box.height / 2 + (i - (lines.length - 1) / 2) * size * 1.05));
         const alpha = pen.getImageData(0, 0, off.width, off.height).data;
         let points;
         gap = 3;
@@ -92,12 +98,15 @@
 
       const layout = () => {
         const ratio = Math.min(devicePixelRatio || 1, 2);
-        ({ width: w, height: h } = canvas.getBoundingClientRect());
-        if (!w || !h) return;
+        const area = canvas.getBoundingClientRect();
+        const box = heading.getBoundingClientRect();
+        ({ width: w, height: h } = area);
+        if (!w || !h || !box.width || !box.height) return;
         canvas.width = w * ratio;
         canvas.height = h * ratio;
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        dots = sample().map(([tx, ty], i) => Object.assign(dots[i] ?? { x: Math.random() * w, y: Math.random() * h, vx: 0, vy: 0 }, { tx, ty }));
+        const points = sample({ x: box.left - area.left, y: box.top - area.top, width: box.width, height: box.height });
+        dots = points.map(([tx, ty], i) => Object.assign(dots[i] ?? { x: Math.random() * w, y: Math.random() * h, vx: 0, vy: 0 }, { tx, ty }));
       };
 
       const frame = (now) => {
@@ -131,9 +140,9 @@
       };
 
       const track = (e) => {
-        const box = canvas.getBoundingClientRect();
-        pointer.x = e.clientX - box.left;
-        pointer.y = e.clientY - box.top;
+        const area = canvas.getBoundingClientRect();
+        pointer.x = e.clientX - area.left;
+        pointer.y = e.clientY - area.top;
         pointer.on = true;
       };
       const release = (e) => { if (e.type === 'pointerleave' || e.pointerType !== 'mouse') pointer.on = false; };
@@ -153,7 +162,9 @@
         }
       });
 
-      new ResizeObserver(layout).observe(canvas);
+      const watch = new ResizeObserver(layout);
+      watch.observe(canvas);
+      watch.observe(heading);
       requestAnimationFrame(frame);
     }
   </script>

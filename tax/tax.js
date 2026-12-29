@@ -73,6 +73,42 @@ export function rrspRoomByYear(room, incomes, rates) {
   return rooms;
 }
 
+// RRSP dollars put in during each later plan year: `perYear`, limited by the room left once `contributed` is counted.
+export function rrspLaterByYear(perYear, contributed, rooms) {
+  return rooms.slice(1).map((room) => {
+    const added = Math.max(0, Math.min(perYear, room - contributed));
+    contributed += added;
+    return added;
+  });
+}
+
+// FHSA dollars put in during each of `years` later plan years: `perYear`, limited by each year's room.
+// `roomLeft` is the unused room carried out of the first year, and `used` is everything put in by the end of it.
+export function fhsaLaterByYear(years, perYear, roomLeft, used, { annualLimit, carryForwardCap, lifetimeLimit }) {
+  return Array.from({ length: years }, () => {
+    const room = Math.min(annualLimit + Math.min(roomLeft, carryForwardCap), lifetimeLimit - used);
+    const added = Math.max(0, Math.min(perYear, room));
+    roomLeft = room - added;
+    used += added;
+    return added;
+  });
+}
+
+// The most that can be deducted in total by the end of each year:
+// the FHSA dollars put in by then plus the RRSP dollars put in by then that fit within RRSP room.
+export const deductionCaps = (rrspSoFar, fhsaSoFar, rooms) =>
+  rooms.map((room, year) => fhsaSoFar[year] + Math.min(rrspSoFar[year], room));
+
+// The FHSA part of each year's deduction, with FHSA dollars claimed before RRSP dollars.
+export function fhsaShares(deductions, fhsaSoFar) {
+  let claimed = 0;
+  return deductions.map((deduction, year) => {
+    const share = Math.min(deduction, fhsaSoFar[year] - claimed);
+    claimed += share;
+    return share;
+  });
+}
+
 // FHSA room an account has had by its `yearsOpen`th calendar year.
 export const fhsaRoomSoFar = (yearsOpen, { annualLimit, lifetimeLimit }) =>
   Math.min(annualLimit * yearsOpen, lifetimeLimit);

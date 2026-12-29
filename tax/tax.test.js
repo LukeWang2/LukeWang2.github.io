@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RATES, ratesFor } from './rates.js';
 import {
-  earliestDeductions, evaluate, fhsaRoomLeft, fhsaRoomSoFar, growthFactors, healthPremium, incomeTax, optimize,
-  projectIncomes, refund, rrspDeadline, rrspRoomByYear,
+  deductionCaps, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
+  healthPremium, incomeTax, optimize, projectIncomes, refund, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
 } from './tax.js';
 
 const rates = ratesFor(2026, 0.02);
@@ -173,6 +173,46 @@ test('FHSA room left stops at the lifetime limit', () => {
   assert.equal(fhsaRoomLeft(6, 36000, rates.fhsa), 4000);
   assert.equal(fhsaRoomLeft(9, 40000, rates.fhsa), 0);
   assert.equal(fhsaRoomLeft(1, 9000, rates.fhsa), 0);
+});
+
+test('later RRSP amounts stop at the room left', () => {
+  assert.deepEqual(rrspLaterByYear(5000, 10000, [20000, 36000, 52000]), [5000, 5000]);
+  assert.deepEqual(rrspLaterByYear(20000, 10000, [20000, 36000, 52000]), [20000, 20000]);
+  assert.deepEqual(rrspLaterByYear(30000, 10000, [20000, 36000, 52000]), [26000, 16000]);
+  assert.deepEqual(rrspLaterByYear(5000, 30000, [20000, 32000, 44000]), [2000, 5000]);
+});
+
+test('later FHSA amounts stop at the lifetime limit', () => {
+  assert.deepEqual(fhsaLaterByYear(5, 8000, 0, 8000, rates.fhsa), [8000, 8000, 8000, 8000, 0]);
+  assert.deepEqual(fhsaLaterByYear(2, 8000, 0, 36000, rates.fhsa), [4000, 0]);
+});
+
+test('a one-year plan has no later amounts', () => {
+  assert.deepEqual(fhsaLaterByYear(0, 8000, 0, 8000, rates.fhsa), []);
+  assert.deepEqual(rrspLaterByYear(5000, 10000, [20000]), []);
+});
+
+test('deduction caps count every FHSA dollar and the RRSP dollars within room', () => {
+  assert.deepEqual(deductionCaps([10000, 15000, 20000], [8000, 16000, 24000], [20000, 36000, 52000]), [18000, 31000, 44000]);
+  assert.deepEqual(deductionCaps([30000, 35000], [8000, 16000], [20000, 36000]), [28000, 51000]);
+});
+
+test('each year claims FHSA dollars before RRSP dollars', () => {
+  assert.deepEqual(fhsaShares([18000, 5500, 20500], [8000, 16000, 24000]), [8000, 5500, 10500]);
+  assert.deepEqual(fhsaShares([0, 3000, 30000], [8000, 8000, 8000]), [0, 3000, 5000]);
+});
+
+test('later FHSA amounts use one year of carried room', () => {
+  assert.deepEqual(fhsaLaterByYear(3, 16000, 8000, 0, rates.fhsa), [16000, 8000, 8000]);
+  assert.deepEqual(fhsaLaterByYear(3, 4000, 16000, 0, rates.fhsa), [4000, 4000, 4000]);
+  assert.deepEqual(fhsaLaterByYear(2, 20000, 0, 0, rates.fhsa), [8000, 8000]);
+});
+
+test('an amount put in during a later year is deducted from that year on', () => {
+  const incomes = [200000, 60000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes), caps: [5000, 10000] });
+  assert.deepEqual(plan.deductions, [5000, 5000]);
 });
 
 test('a taxable account grows a refund less than a TFSA', () => {

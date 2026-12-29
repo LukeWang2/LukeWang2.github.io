@@ -50,7 +50,7 @@
       </label>
     </fieldset>
     <fieldset>
-      <legend>RRSP and FHSA</legend>
+      <legend>RRSP</legend>
       <label>RRSP room
         <input name="rrspRoom" type="number" min="0" step="100" value="20000">
         <small>The most you can deduct this year. Your notice of assessment calls it the "RRSP deduction limit".</small>
@@ -59,6 +59,13 @@
         <input name="rrsp" type="number" min="0" step="100" value="10000">
         <small>Put in but yet to be deducted. Leave out amounts claimed on earlier returns, which your RRSP room already excludes.</small>
       </label>
+      <label>RRSP put in each later year
+        <input name="rrspLater" type="number" min="0" step="100" value="5000">
+        <small>What you plan to put in every year after this one, limited to your room. This year's amounts go in RRSP room used.</small>
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>FHSA</legend>
       <label>Year you opened your FHSA
         <select name="fhsaOpened"></select>
         <small id="fhsa-hint"></small>
@@ -70,6 +77,10 @@
       <label>FHSA already deducted
         <input name="fhsaDeducted" type="number" min="0" step="100" value="0">
         <small>The part of that you claimed on earlier returns.</small>
+      </label>
+      <label>FHSA put in each later year
+        <input name="fhsaLater" type="number" min="0" step="100" value="8000">
+        <small>What you plan to put in every year after this one, limited to your room. This year's amounts go in FHSA room used.</small>
       </label>
     </fieldset>
     <fieldset>
@@ -102,9 +113,11 @@
     <li>Each year of the plan uses its own rates: official figures where they are loaded, and the latest official figures indexed by the inflation input for later years. Enter each income and the return in that year's own dollars.</li>
     <li>A later year's income is the year before it raised by the inflation input, unless you enter one.</li>
     <li>FHSA room left is the most it can be. Unused room above the carry-forward limit does not carry into the next year, so check CRA My Account if you have skipped years.</li>
+    <li>What you put in during later years is the same amount each year, limited by your room. It goes in by that year's deadline and can be deducted from that year on.</li>
+    <li>FHSA room for later years adds the annual limit plus up to one year of unused room, until the lifetime limit.</li>
     <li>RRSP room for later years adds 18% of the previous year's income, up to the annual limit, with no pension adjustment.</li>
     <li>A refund in a non-registered account has its yearly return taxed as a capital gain at that year's marginal rate.</li>
-    <li>Outside the estimate: income-tested benefits such as the Canada Child Benefit and GST/HST credit, the Ontario low-income tax reduction, other income and deductions, contributions you make in later years, the 1% a month charge on excess contributions, and tax on later withdrawals.</li>
+    <li>Outside the estimate: income-tested benefits such as the Canada Child Benefit and GST/HST credit, the Ontario low-income tax reduction, other income and deductions, the 1% a month charge on excess contributions, and tax on later withdrawals.</li>
   </ul>
   <p>This is an estimate for planning, not tax advice.</p>
 </main>

@@ -27,10 +27,11 @@ function payroll(income, { cpp, ei }) {
   };
 }
 
-// The parts of federal and Ontario income tax on employment income after an RRSP or FHSA deduction.
-export function taxParts(income, deduction, rates) {
+// The parts of federal and Ontario income tax on a year's income after an RRSP or FHSA deduction.
+// Income that is `employed` carries CPP and EI premiums and the Canada employment amount.
+export function taxParts(income, deduction, rates, employed = true) {
   const { federal, ontario } = rates;
-  const { creditable, deductible } = payroll(income, rates);
+  const { creditable, deductible } = employed ? payroll(income, rates) : { creditable: 0, deductible: 0 };
   const taxable = Math.max(0, income - deductible - deduction);
 
   const phaseStart = federal.brackets.at(-2)[0];
@@ -38,7 +39,7 @@ export function taxParts(income, deduction, rates) {
   const phase = Math.min(1, Math.max(0, (taxable - phaseStart) / (phaseEnd - phaseStart)));
   const basicPersonal = federal.basicPersonalMax - phase * (federal.basicPersonalMax - federal.basicPersonalMin);
   const federalCredits = federal.brackets[0][1]
-    * (basicPersonal + Math.min(income, federal.canadaEmploymentAmount) + creditable);
+    * (basicPersonal + (employed ? Math.min(income, federal.canadaEmploymentAmount) : 0) + creditable);
   const federalTax = Math.max(0, bracketTax(taxable, federal.brackets) - federalCredits);
 
   const ontarioCredits = ontario.brackets[0][1] * (ontario.basicPersonal + creditable);
@@ -48,7 +49,14 @@ export function taxParts(income, deduction, rates) {
   return { federal: federalTax, ontario: ontarioTax, surtax, healthPremium: healthPremium(taxable, ontario.healthPremium) };
 }
 
-export const incomeTax = (income, deduction, rates) => sum(Object.values(taxParts(income, deduction, rates)));
+export const incomeTax = (income, deduction, rates, employed = true) =>
+  sum(Object.values(taxParts(income, deduction, rates, employed)));
+
+// Share of the top $1,000 of a yearly income that goes to tax when none of it is from employment.
+export function withdrawalRate(income, rates) {
+  const top = Math.min(income, 1000);
+  return top > 0 ? (incomeTax(income, 0, rates, false) - incomeTax(income - top, 0, rates, false)) / top : 0;
+}
 
 export const refund = (income, deduction, rates) =>
   incomeTax(income, 0, rates) - incomeTax(income, deduction, rates);

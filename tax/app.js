@@ -2,6 +2,7 @@ import { RATES, ratesFor } from './rates.js';
 import {
   bestRrspAmount, deductionCaps, defaultTaxYear, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
   incomeTax, marginalRate, optimize, projectIncomes, refund, refundSteps, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
+  withdrawalRate,
 } from './tax.js';
 
 const form = document.querySelector('form');
@@ -153,16 +154,17 @@ const stepChanges = {
 function rrspAdvice(year, income, fhsa, rates) {
   const room = field('rrspRoom');
   if (room === 0) return '';
-  const withdrawRate = field('withdrawRate') / 100;
+  const withdrawRate = withdrawalRate(field('withdrawIncome'), rates);
+  const later = `${percent(withdrawRate)}, the tax on the top dollars of ${money(field('withdrawIncome'))} a year`;
   const steps = refundSteps(income, fhsa, room, rates);
   const best = bestRrspAmount(steps, withdrawRate);
   const refunded = steps.find(({ to }) => to === best)?.refund ?? 0;
 
-  let advice = `For ${year}, put <strong>nothing</strong> in your RRSP. At every amount the refund is no more than the tax you would pay withdrawing it at ${percent(withdrawRate)}, so a TFSA does at least as well.`;
+  let advice = `For ${year}, put <strong>nothing</strong> in your RRSP. At every amount the refund is no more than the tax you would pay withdrawing it at ${later}, so a TFSA does at least as well.`;
   if (best > 0) {
     advice = `For ${year}, put <strong>${best === room ? `all ${money(room)} of your room` : money(best)}</strong> in your RRSP, counting what is already in.
-      The refund is ${money(refunded)}, or ${percent(refunded / best)} back, against the ${percent(withdrawRate)} you expect to pay when you withdraw.
-      ${best === room ? '' : 'Going past that adds less in refund than it costs in tax when you withdraw.'}
+      The refund is ${money(refunded)}, or ${percent(refunded / best)} back, against ${later}, when you withdraw.
+      ${best === room ? '' : 'Going past that adds no more in refund than it costs in tax when you withdraw.'}
       The plan above may claim part of it on a later return if that is worth more.`;
   }
 

@@ -4,6 +4,7 @@ import { RATES, ratesFor } from './rates.js';
 import {
   bestRrspAmount, deductionCaps, defaultTaxYear, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
   healthPremium, incomeTax, optimize, projectIncomes, refund, refundSteps, rrspDeadline, rrspLaterByYear, rrspRoomByYear, taxParts,
+  withdrawalRate,
 } from './tax.js';
 
 const rates = ratesFor(2026, 0.02);
@@ -393,6 +394,19 @@ test('the best RRSP reaches past a lower run when a higher run beyond it pays fo
   const steps = refundSteps(90000, 0, 20000, rates);
   assert.equal(bestRrspAmount(steps, 0.3), 16873);
   assert.equal(bestRrspAmount(steps, 0.35), 0);
+});
+
+test('income that is not from employment is taxed with the basic personal amounts only', () => {
+  // Federal 14% of (40,000 - 16,452), Ontario 5.05% of (40,000 - 12,989), and a $450 health premium.
+  near(incomeTax(40000, 0, rates, false), 3296.72 + 1364.06 + 450);
+});
+
+test('the withdrawal rate is the tax on the top $1,000 of the income', () => {
+  near(withdrawalRate(40000, rates), 0.14 + 0.0505);
+  near(withdrawalRate(60000, rates), 0.205 + 0.0915);
+  near(withdrawalRate(110000, rates), 0.205 + 0.1116 * 1.2);
+  assert.equal(withdrawalRate(10000, rates), 0);
+  assert.equal(withdrawalRate(0, rates), 0);
 });
 
 test('the default tax year is last year until the April 30 filing deadline', () => {

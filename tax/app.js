@@ -43,7 +43,7 @@ function readIncomes(year, inflation) {
   const entered = shown.map(({ lastChild: input }) => (input.value === '' ? null : amount(input.value)));
   const incomes = projectIncomes(field('income'), entered, inflation);
   shown.forEach((label, i) => {
-    label.firstChild.textContent = `Income in ${year + i + 1}`;
+    label.firstChild.textContent = `Income in ${year + i + 1} ($)`;
     label.lastChild.placeholder = Math.round(incomes[i] * (1 + inflation));
   });
   return incomes;

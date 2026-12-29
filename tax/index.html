@@ -42,10 +42,7 @@
   <form>
     <fieldset>
       <legend>Tax year</legend>
-      <label>Tax year
-        <select name="year"></select>
-        <small>The year the income is earned. Its return is filed the following spring.</small>
-      </label>
+      <label>Tax year <select name="year"></select></label>
       <label>Employment income ($) <input name="income" type="number" min="0" step="1000" value="90000"></label>
       <label>Inflation (%)
         <input name="inflation" type="number" min="0" max="20" step="0.1" value="2">
@@ -56,7 +53,7 @@
       <legend>RRSP</legend>
       <label>RRSP room ($)
         <input name="rrspRoom" type="number" min="0" step="100" value="20000">
-        <small>The most you can deduct for the tax year above. Your notice of assessment calls it the "RRSP deduction limit". The plan uses only what you enter in the other RRSP boxes.</small>
+        <small>The most you can deduct for the tax year above. Your notice of assessment calls it the "RRSP deduction limit". <span id="rrsp-hint"></span></small>
       </label>
       <label>RRSP room used ($)
         <input name="rrsp" type="number" min="0" step="100" value="10000">

@@ -35,7 +35,7 @@ export const RATES = {
     capitalGainsInclusion: 0.5,
     // New room each year is this share of the previous year's income, up to the dollar limit.
     rrsp: { earnedIncomeRate: 0.18, dollarLimit: 35390, excessAllowance: 2000 },
-    fhsa: { annualLimit: 8000, carryForwardCap: 8000 },
+    fhsa: { firstYear: 2023, annualLimit: 8000, carryForwardCap: 8000, lifetimeLimit: 40000 },
   },
   2026: {
     verified: true,
@@ -58,7 +58,7 @@ export const RATES = {
     ei: { maxInsurable: 68900, rate: 0.0163 },
     capitalGainsInclusion: 0.5,
     rrsp: { earnedIncomeRate: 0.18, dollarLimit: 33810, excessAllowance: 2000 },
-    fhsa: { annualLimit: 8000, carryForwardCap: 8000 },
+    fhsa: { firstYear: 2023, annualLimit: 8000, carryForwardCap: 8000, lifetimeLimit: 40000 },
   },
 };
 

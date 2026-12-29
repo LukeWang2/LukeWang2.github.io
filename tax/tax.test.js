@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RATES, ratesFor } from './rates.js';
 import {
-  earliestDeductions, evaluate, growthFactors, healthPremium, incomeTax, optimize, projectIncomes, refund, rrspDeadline, rrspRoomByYear,
+  earliestDeductions, evaluate, fhsaRoomLeft, fhsaRoomSoFar, growthFactors, healthPremium, incomeTax, optimize,
+  projectIncomes, refund, rrspDeadline, rrspRoomByYear,
 } from './tax.js';
 
 const rates = ratesFor(2026, 0.02);
@@ -149,6 +150,29 @@ test('a remainder smaller than the step respects the cap', () => {
   const growth = growthFactors(incomes, 0.05, false, flat(incomes));
   const plan = optimize({ incomes, total: 6050, growth, rates: flat(incomes), caps: [6000, 6050] });
   assert.deepEqual(plan.deductions, [6000, 50]);
+});
+
+test('FHSA room adds the annual limit each year up to the lifetime limit', () => {
+  const { fhsa } = rates;
+  assert.equal(fhsaRoomSoFar(1, fhsa), 8000);
+  assert.equal(fhsaRoomSoFar(4, fhsa), 32000);
+  assert.equal(fhsaRoomSoFar(7, fhsa), 40000);
+});
+
+test('FHSA room left is the room so far less the room used', () => {
+  assert.equal(fhsaRoomLeft(1, 3000, rates.fhsa), 5000);
+  assert.equal(fhsaRoomLeft(2, 8000, rates.fhsa), 8000);
+});
+
+test('FHSA room left in one year is at most the annual limit plus the carry-forward limit', () => {
+  assert.equal(fhsaRoomLeft(4, 0, rates.fhsa), 16000);
+  assert.equal(fhsaRoomLeft(4, 8000, rates.fhsa), 16000);
+});
+
+test('FHSA room left stops at the lifetime limit', () => {
+  assert.equal(fhsaRoomLeft(6, 36000, rates.fhsa), 4000);
+  assert.equal(fhsaRoomLeft(9, 40000, rates.fhsa), 0);
+  assert.equal(fhsaRoomLeft(1, 9000, rates.fhsa), 0);
 });
 
 test('a taxable account grows a refund less than a TFSA', () => {

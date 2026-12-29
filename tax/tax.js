@@ -73,6 +73,14 @@ export function rrspRoomByYear(room, incomes, rates) {
   return rooms;
 }
 
+// FHSA room an account has had by its `yearsOpen`th calendar year.
+export const fhsaRoomSoFar = (yearsOpen, { annualLimit, lifetimeLimit }) =>
+  Math.min(annualLimit * yearsOpen, lifetimeLimit);
+
+// The most FHSA room left to contribute this year, after `used` has been put in since the account opened.
+export const fhsaRoomLeft = (yearsOpen, used, fhsa) =>
+  Math.max(0, Math.min(fhsaRoomSoFar(yearsOpen, fhsa) - used, fhsa.annualLimit + fhsa.carryForwardCap));
+
 // Factor by which each year's refund grows by the time the last year's refund arrives.
 // In a taxable account the yearly return is taxed as a capital gain at that year's marginal rate.
 export function growthFactors(incomes, annualReturn, taxableAccount, rates) {

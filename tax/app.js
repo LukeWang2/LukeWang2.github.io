@@ -1,7 +1,7 @@
 import { RATES, ratesFor } from './rates.js';
 import {
-  earliestDeductions, evaluate, growthFactors, incomeTax, marginalRate, optimize, projectIncomes, refund, rrspDeadline,
-  rrspRoomByYear,
+  earliestDeductions, evaluate, fhsaRoomLeft, fhsaRoomSoFar, growthFactors, incomeTax, marginalRate, optimize, projectIncomes,
+  refund, rrspDeadline, rrspRoomByYear,
 } from './tax.js';
 
 const form = document.querySelector('form');
@@ -31,12 +31,12 @@ for (let i = 1; i < maxYears; i++) {
   label.append(document.createElement('span'), input);
   laterIncomes.append(label);
 }
-const laterLabels = [...laterIncomes.children];
+const laterLabels = [...laterIncomes.querySelectorAll('label')];
 
 // Shows an income input for each later year of the plan and returns the income for every year.
 function readIncomes(year, inflation) {
   const years = Math.min(maxYears, Math.max(1, Math.round(field('horizon'))));
-  laterIncomes.parentElement.hidden = years === 1;
+  document.getElementById('later').hidden = years === 1;
   laterLabels.forEach((label, i) => { label.hidden = i >= years - 1; });
 
   const shown = laterLabels.slice(0, years - 1);
@@ -49,11 +49,27 @@ function readIncomes(year, inflation) {
   return incomes;
 }
 
-function validate(rates) {
-  const fhsaMax = rates.fhsa.annualLimit + rates.fhsa.carryForwardCap;
+// Offers every year an FHSA could have been opened by `year`, keeping the current choice where it is still offered.
+function readFhsaOpened(year, { firstYear: fhsaFirstYear, annualLimit, lifetimeLimit }) {
+  const select = form.elements.fhsaOpened;
+  if (Number(select.options[1]?.value) !== year) {
+    const chosen = select.options.length ? select.value : year;
+    select.replaceChildren(new Option('I have no FHSA', ''));
+    for (let opened = year; opened >= fhsaFirstYear; opened--) select.add(new Option(opened, opened));
+    select.value = chosen === '' ? '' : Math.min(chosen, year);
+    document.getElementById('fhsa-hint').textContent =
+      `Each year it is open adds ${money(annualLimit)} of room, up to ${money(lifetimeLimit)} in total.`;
+  }
+  for (const name of ['fhsaUsed', 'fhsaDeducted']) form.elements[name].parentElement.hidden = select.value === '';
+  return select.value === '' ? null : Number(select.value);
+}
+
+function validate(year, opened, { fhsa }) {
+  if (opened === null) return [];
+  const room = fhsaRoomSoFar(year - opened + 1, fhsa);
   return [
-    field('fhsaRoom') > fhsaMax && `FHSA room for one year is at most ${money(fhsaMax)}.`,
-    field('fhsa') > field('fhsaRoom') && 'FHSA contributed this year is more than your FHSA room.',
+    field('fhsaUsed') > room && `FHSA room used cannot be more than ${money(room)}, the most an FHSA opened in ${opened} could have by ${year}.`,
+    field('fhsaDeducted') > field('fhsaUsed') && 'FHSA already deducted is more than FHSA room used.',
   ].filter(Boolean);
 }
 
@@ -133,14 +149,18 @@ function render() {
   // One entry per plan year: official figures where loaded, the latest official figures indexed forward after that.
   const rates = incomes.map((_, i) => ratesFor(year + i, inflation));
 
-  const errors = validate(rates[0]);
+  const opened = readFhsaOpened(year, rates[0].fhsa);
+  const errors = validate(year, opened, rates[0]);
   if (errors.length) {
     results.innerHTML = errors.map((error) => `<p class="error" role="alert">${error}</p>`).join('');
     return;
   }
 
   const rrsp = field('rrsp');
-  const fhsa = field('fhsa') + field('fhsaCarried');
+  // FHSA dollars put in and yet to be deducted.
+  const fhsa = opened === null ? 0 : field('fhsaUsed') - field('fhsaDeducted');
+  const fhsaRoom = opened === null ? null : fhsaRoomLeft(year - opened + 1, field('fhsaUsed'), rates[0].fhsa);
+  const fhsaLeftToContribute = fhsaRoom === null ? '' : `, FHSA ${fhsaRoom > 0 ? 'up to ' : ''}${money(fhsaRoom)}`;
   const total = rrsp + fhsa;
   const rooms = rrspRoomByYear(field('rrspRoom'), incomes, rates);
   // The most that can be deducted by the end of each year: every FHSA dollar plus the RRSP dollars within room.
@@ -168,7 +188,7 @@ function render() {
 
   let advice = `<ul>${actions.join('')}</ul>`;
   if (total === 0) {
-    advice = '<p>Enter what you have contributed to see a plan.</p>';
+    advice = '<p>Enter the room you have used to see a plan.</p>';
   } else if (caps.at(-1) === 0) {
     advice = '<p>Your RRSP room does not allow a deduction in these years.</p>';
   } else if (sum(plan.deductions) === 0) {
@@ -206,7 +226,7 @@ function render() {
     <p>
       Tax for ${year} is ${money(incomeTax(incomes[0], 0, rates[0]))} before deductions
       and ${money(incomeTax(incomes[0], plan.deductions[0], rates[0]))} after.
-      Room left to contribute for ${year}: RRSP ${money(Math.max(0, rooms[0] - rrsp))}, FHSA ${money(field('fhsaRoom') - field('fhsa'))}.
+      Room left to contribute for ${year}: RRSP ${money(Math.max(0, rooms[0] - rrsp))}${fhsaLeftToContribute}.
     </p>
     ${charted.length ? `
       <h2>What each deducted dollar gets back</h2>

@@ -15,7 +15,8 @@
     th:first-child, td:first-child { text-align: left; }
     small { color: #555; }
     [hidden] { display: none; }
-    summary { cursor: pointer; margin-bottom: 0.75rem; }
+    summary { border: 1px solid #767676; border-radius: 4px; cursor: pointer; display: inline-block; margin: 0.5rem 0 0.75rem; padding: 0.25rem 0.75rem; }
+    details[open] .closed, details:not([open]) .open { display: none; }
     figure { margin: 1.5rem 0; }
     svg { display: block; width: 100%; }
     svg text { fill: #333; font-size: 12px; }
@@ -43,32 +44,32 @@
       <legend>Tax year</legend>
       <label>Tax year <select name="year"></select></label>
       <label>Employment income <input name="income" type="number" min="0" step="1000" value="90000"></label>
-      <label>Inflation (%)
+      <label>Inflation
         <input name="inflation" type="number" min="0" max="20" step="0.1" value="2">
-        <small>Raises your income in later years and estimates tax brackets for years without official rates.</small>
+        <small>Percent a year. Raises your income in later years and estimates tax brackets for years without official rates.</small>
       </label>
     </fieldset>
     <fieldset>
       <legend>RRSP and FHSA</legend>
       <label>RRSP room
         <input name="rrspRoom" type="number" min="0" step="100" value="20000">
-        <small>The "RRSP deduction limit" on your latest notice of assessment.</small>
+        <small>The most you can deduct this year. Your notice of assessment calls it the "RRSP deduction limit".</small>
       </label>
-      <label>RRSP contributed
+      <label>RRSP room used
         <input name="rrsp" type="number" min="0" step="100" value="10000">
-        <small>What you have put in and have yet to deduct, including earlier years.</small>
+        <small>Put in but yet to be deducted. Leave out amounts claimed on earlier returns, which your RRSP room already excludes.</small>
       </label>
-      <label>FHSA room
-        <input name="fhsaRoom" type="number" min="0" step="100" value="8000">
-        <small>Your "FHSA participation room" for the year in CRA My Account.</small>
+      <label>Year you opened your FHSA
+        <select name="fhsaOpened"></select>
+        <small id="fhsa-hint"></small>
       </label>
-      <label>FHSA contributed
-        <input name="fhsa" type="number" min="0" step="100" value="8000">
-        <small>What you have put in this year.</small>
+      <label>FHSA room used
+        <input name="fhsaUsed" type="number" min="0" step="100" value="8000">
+        <small>Everything you have put in since you opened it.</small>
       </label>
-      <label>FHSA carried forward
-        <input name="fhsaCarried" type="number" min="0" step="100" value="0">
-        <small>Put in during earlier years and yet to be deducted.</small>
+      <label>FHSA already deducted
+        <input name="fhsaDeducted" type="number" min="0" step="100" value="0">
+        <small>The part of that you claimed on earlier returns.</small>
       </label>
     </fieldset>
     <fieldset>
@@ -82,10 +83,15 @@
       </label>
       <label>Years to plan over <input name="horizon" type="number" min="1" max="10" step="1" value="5"></label>
     </fieldset>
-    <details>
-      <summary>Income in later years rises with inflation unless you enter an amount. Open to set each year.</summary>
-      <fieldset id="later-incomes"></fieldset>
-    </details>
+    <div id="later">
+      <p>Income in later years is estimated: each year is the year before it raised by inflation.</p>
+      <details>
+        <summary><span class="closed">Show all years</span><span class="open">Hide years</span></summary>
+        <fieldset id="later-incomes">
+          <legend>An amount you enter replaces the estimate from that year on</legend>
+        </fieldset>
+      </details>
+    </div>
   </form>
 
   <section id="results" aria-live="polite"></section>
@@ -95,6 +101,7 @@
     <li>Federal and Ontario income tax on employment income for an Ontario resident, including CPP and EI credits, the Ontario surtax and the Ontario Health Premium.</li>
     <li>Each year of the plan uses its own rates: official figures where they are loaded, and the latest official figures indexed by the inflation input for later years. Enter each income and the return in that year's own dollars.</li>
     <li>A later year's income is the year before it raised by the inflation input, unless you enter one.</li>
+    <li>FHSA room left is the most it can be. Unused room above the carry-forward limit does not carry into the next year, so check CRA My Account if you have skipped years.</li>
     <li>RRSP room for later years adds 18% of the previous year's income, up to the annual limit, with no pension adjustment.</li>
     <li>A refund in a non-registered account has its yearly return taxed as a capital gain at that year's marginal rate.</li>
     <li>Outside the estimate: income-tested benefits such as the Canada Child Benefit and GST/HST credit, the Ontario low-income tax reduction, other income and deductions, contributions you make in later years, the 1% a month charge on excess contributions, and tax on later withdrawals.</li>

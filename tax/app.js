@@ -1,7 +1,8 @@
 import { RATES, ratesFor } from './rates.js';
 import {
-  deductionCaps, defaultTaxYear, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
-  incomeTax, marginalRate, optimize, projectIncomes, refund, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
+  bestRrspAmount, deductionCaps, defaultTaxYear, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
+  incomeTax, marginalRate, optimize, projectIncomes, refund, refundSteps, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
+  withdrawalRate,
 } from './tax.js';
 
 const form = document.querySelector('form');
@@ -141,6 +142,62 @@ function chart({ year, bars, deducted, refunded, total }, top) {
     </figure>`;
 }
 
+const stepChanges = {
+  federal: 'Federal tax rate',
+  ontario: 'Ontario tax rate',
+  surtax: 'Ontario surtax',
+  healthPremium: 'Ontario Health Premium',
+};
+
+// The section on how much RRSP to put in for `year`: the recommended amount and the refund steps behind it.
+// `fhsa` is deducted ahead of the RRSP.
+function rrspAdvice(year, income, fhsa, rates) {
+  const room = field('rrspRoom');
+  if (room === 0) return '';
+  const withdrawRate = withdrawalRate(field('withdrawIncome'), rates);
+  const later = `${percent(withdrawRate)}, the tax on the top dollars of ${money(field('withdrawIncome'))} a year`;
+  const steps = refundSteps(income, fhsa, room, rates);
+  const best = bestRrspAmount(steps, withdrawRate);
+  const refunded = steps.find(({ to }) => to === best)?.refund ?? 0;
+
+  let advice = `For ${year}, put <strong>nothing</strong> in your RRSP. At every amount the refund is no more than the tax you would pay withdrawing it at ${later}, so a TFSA does at least as well.`;
+  if (best > 0) {
+    advice = `For ${year}, put <strong>${best === room ? `all ${money(room)} of your room` : money(best)}</strong> in your RRSP, counting what is already in.
+      The refund is ${money(refunded)}, or ${percent(refunded / best)} back, against ${later}, when you withdraw.
+      ${best === room ? '' : 'Going past that adds no more in refund than it costs in tax when you withdraw.'}
+      The plan above may claim part of it on a later return if that is worth more.`;
+  }
+
+  const rows = steps.map(({ from, to, rate, refund: soFar, changes }, i) => `
+    <tr${to <= best ? ' class="chosen"' : ''}>
+      <td>${money(from)} to ${money(to)}</td>
+      <td>${percent(rate)}</td>
+      <td>${money(soFar)}</td>
+      <td>${to < room
+        ? `${changes.map((part) => stepChanges[part]).join(', ')}: the share refunded ${steps[i + 1].rate > rate ? 'rises' : 'falls'}`
+        : 'Your RRSP room ends'}</td>
+    </tr>`).join('');
+
+  return `
+    <section id="rrsp-advice">
+      <h2>How much to put in your RRSP</h2>
+      <p>${advice}</p>
+      ${Math.abs(best - field('rrsp')) >= 0.5 ? `<p><button type="button" data-rrsp="${best}">Use ${money(best)} as RRSP room used</button></p>` : ''}
+      <div class="scroll">
+        <table class="steps">
+          <thead>
+            <tr><th>RRSP put in</th><th>Share refunded</th><th>Refund so far</th><th>What changes next</th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <p>
+        Each row is a run of RRSP dollars deducted on your ${year} return that get the same share back${fhsa > 0 ? `, after the ${money(fhsa)} of FHSA you have yet to deduct` : ''}.
+        Shaded rows are within the recommended amount.
+      </p>
+    </section>`;
+}
+
 function render() {
   const year = Number(form.elements.year.value);
   const inflation = field('inflation') / 100;
@@ -258,6 +315,7 @@ function render() {
       and ${money(incomeTax(incomes[0], plan.deductions[0], rates[0]))} after.
       Room left to contribute for ${year}: RRSP ${money(Math.max(0, rooms[0] - rrsp))}${fhsaLeftToContribute}.
     </p>
+    ${rrspAdvice(year, incomes[0], fhsa, rates[0])}
     ${charted.length ? `
       <h2>What each deducted dollar gets back</h2>
       <p>
@@ -295,6 +353,14 @@ let pending;
 form.addEventListener('input', () => {
   clearTimeout(pending);
   pending = setTimeout(render, 150);
+});
+// A button in the results that carries an RRSP figure puts it in the RRSP room used box.
+results.addEventListener('click', ({ target }) => {
+  const button = target.closest('[data-rrsp]');
+  if (!button) return;
+  form.elements.rrsp.value = button.dataset.rrsp;
+  form.elements.rrsp.focus();
+  render();
 });
 form.addEventListener('change', ({ target }) => {
   if (target.max && Number(target.value) > Number(target.max)) target.value = target.max;

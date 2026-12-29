@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RATES, ratesFor } from './rates.js';
 import {
-  deductionCaps, defaultTaxYear, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
-  healthPremium, incomeTax, optimize, projectIncomes, refund, rrspDeadline, rrspLaterByYear, rrspRoomByYear,
+  bestRrspAmount, deductionCaps, defaultTaxYear, earliestDeductions, evaluate, fhsaLaterByYear, fhsaRoomLeft, fhsaRoomSoFar, fhsaShares, growthFactors,
+  healthPremium, incomeTax, optimize, projectIncomes, refund, refundSteps, rrspDeadline, rrspLaterByYear, rrspRoomByYear, taxParts,
+  withdrawalRate,
 } from './tax.js';
 
 const rates = ratesFor(2026, 0.02);
@@ -331,6 +332,81 @@ test('every rates entry is well formed', () => {
     assert.ok(entry.cpp.yampe > entry.cpp.ympe, `${year} CPP ceilings`);
     assert.ok(entry.rrsp.dollarLimit > 0, `${year} RRSP dollar limit`);
   }
+});
+
+test('the parts of the tax add up to the income tax', () => {
+  const parts = taxParts(120000, 5000, rates);
+  assert.deepEqual(Object.keys(parts), ['federal', 'ontario', 'surtax', 'healthPremium']);
+  near(Object.values(parts).reduce((a, b) => a + b, 0), incomeTax(120000, 5000, rates));
+  assert.equal(parts.healthPremium, 750);
+});
+
+test('refund steps break where a tax rate changes', () => {
+  // Taxable income is $118,873 after $1,127 of enhanced and second CPP.
+  // It meets the $117,045 federal bracket after $1,828 and the $107,785 Ontario bracket after $11,088.
+  const steps = refundSteps(120000, 0, 30000, rates);
+  assert.deepEqual(steps.map(({ from, to }) => [from, to]), [[0, 1828], [1828, 4963], [4963, 11088], [11088, 21410], [21410, 30000]]);
+  [0.26 + 0.1116 * 1.56, 0.205 + 0.1116 * 1.56, 0.205 + 0.1116 * 1.2, 0.205 + 0.0915 * 1.2, 0.205 + 0.0915]
+    .forEach((rate, i) => assert.ok(Math.abs(steps[i].rate - rate) < 1e-6, `step ${i}: ${steps[i].rate}`));
+  assert.deepEqual(steps.map(({ changes }) => changes), [['federal'], ['surtax'], ['ontario'], ['surtax'], []]);
+  near(steps.at(-1).refund, refund(120000, 30000, rates));
+});
+
+test('refund steps show the health premium as a short run at a higher rate', () => {
+  // Taxable income is $88,873. The premium falls from $750 to $600 between $72,600 and $72,000.
+  const steps = refundSteps(90000, 0, 20000, rates);
+  assert.deepEqual(steps.map(({ from, to }) => [from, to]), [[0, 16273], [16273, 16873], [16873, 20000]]);
+  assert.ok(Math.abs(steps[1].rate - (0.205 + 0.0915 + 0.25)) < 1e-6);
+  assert.deepEqual(steps[0].changes, ['healthPremium']);
+});
+
+test('refund steps start after the amount deducted ahead of the RRSP', () => {
+  const steps = refundSteps(90000, 8000, 20000, rates);
+  assert.deepEqual(steps.map(({ from, to }) => [from, to]), [[0, 8273], [8273, 8873], [8873, 20000]]);
+  near(steps.at(-1).refund, refund(90000, 28000, rates) - refund(90000, 8000, rates));
+});
+
+test('a rate change within the first cent of a dollar adds no run of its own', () => {
+  // With $0.995 deducted ahead, the federal bracket is met after $1,827.005.
+  const steps = refundSteps(120000, 0.995, 30000, rates);
+  assert.equal(steps[0].to, 1827);
+  assert.ok(Math.abs(steps[1].rate - (0.205 + 0.1116 * 1.56)) < 1e-6, `${steps[1].rate}`);
+  assert.ok(steps[1].to > 1828, `${steps[1].to}`);
+  assert.deepEqual(steps[0].changes, ['federal']);
+  assert.equal(steps.length, 5);
+});
+
+test('refund steps cover no room and room between dollars', () => {
+  assert.deepEqual(refundSteps(90000, 0, 0, rates), []);
+  assert.equal(refundSteps(90000, 0, 500.5, rates).at(-1).to, 500.5);
+});
+
+test('the best RRSP is where the refund beats the tax at withdrawal by the most', () => {
+  const steps = refundSteps(120000, 0, 30000, rates);
+  assert.equal(bestRrspAmount(steps, 0.2), 30000);
+  assert.equal(bestRrspAmount(steps, 0.32), 11088);
+  assert.equal(bestRrspAmount(steps, 0.35), 4963);
+  assert.equal(bestRrspAmount(steps, 0.6), 0);
+});
+
+test('the best RRSP reaches past a lower run when a higher run beyond it pays for it', () => {
+  // At 30% the first $16,273 loses $57 and the next $600, refunded at 54.65%, gains $148.
+  const steps = refundSteps(90000, 0, 20000, rates);
+  assert.equal(bestRrspAmount(steps, 0.3), 16873);
+  assert.equal(bestRrspAmount(steps, 0.35), 0);
+});
+
+test('income that is not from employment is taxed with the basic personal amounts only', () => {
+  // Federal 14% of (40,000 - 16,452), Ontario 5.05% of (40,000 - 12,989), and a $450 health premium.
+  near(incomeTax(40000, 0, rates, false), 3296.72 + 1364.06 + 450);
+});
+
+test('the withdrawal rate is the tax on the top $1,000 of the income', () => {
+  near(withdrawalRate(40000, rates), 0.14 + 0.0505);
+  near(withdrawalRate(60000, rates), 0.205 + 0.0915);
+  near(withdrawalRate(110000, rates), 0.205 + 0.1116 * 1.2);
+  assert.equal(withdrawalRate(10000, rates), 0);
+  assert.equal(withdrawalRate(0, rates), 0);
 });
 
 test('the default tax year is last year until the April 30 filing deadline', () => {

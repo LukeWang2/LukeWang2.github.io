@@ -43,23 +43,23 @@
     <fieldset>
       <legend>Tax year</legend>
       <label>Tax year <select name="year"></select></label>
-      <label>Employment income <input name="income" type="number" min="0" step="1000" value="90000"></label>
-      <label>Inflation
+      <label>Employment income ($) <input name="income" type="number" min="0" step="1000" value="90000"></label>
+      <label>Inflation (%)
         <input name="inflation" type="number" min="0" max="20" step="0.1" value="2">
-        <small>Percent a year. Raises your income in later years and estimates tax brackets for years without official rates.</small>
+        <small>A yearly rate. Raises your income in later years and estimates tax brackets for years without official rates.</small>
       </label>
     </fieldset>
     <fieldset>
       <legend>RRSP</legend>
-      <label>RRSP room
+      <label>RRSP room ($)
         <input name="rrspRoom" type="number" min="0" step="100" value="20000">
         <small>The most you can deduct this year. Your notice of assessment calls it the "RRSP deduction limit".</small>
       </label>
-      <label>RRSP room used
+      <label>RRSP room used ($)
         <input name="rrsp" type="number" min="0" step="100" value="10000">
         <small>Put in but yet to be deducted. Leave out amounts claimed on earlier returns, which your RRSP room already excludes.</small>
       </label>
-      <label>RRSP put in each later year
+      <label>RRSP put in each later year ($)
         <input name="rrspLater" type="number" min="0" step="100" value="5000">
         <small>What you plan to put in every year after this one, limited to your room. This year's amounts go in RRSP room used.</small>
       </label>
@@ -70,15 +70,15 @@
         <select name="fhsaOpened"></select>
         <small id="fhsa-hint"></small>
       </label>
-      <label>FHSA room used
+      <label>FHSA room used ($)
         <input name="fhsaUsed" type="number" min="0" step="100" value="8000">
         <small>Everything you have put in since you opened it.</small>
       </label>
-      <label>FHSA already deducted
+      <label>FHSA already deducted ($)
         <input name="fhsaDeducted" type="number" min="0" step="100" value="0">
         <small>The part of that you claimed on earlier returns.</small>
       </label>
-      <label>FHSA put in each later year
+      <label>FHSA put in each later year ($)
         <input name="fhsaLater" type="number" min="0" step="100" value="8000">
         <small>What you plan to put in every year after this one, limited to your room. This year's amounts go in FHSA room used.</small>
       </label>
@@ -87,11 +87,11 @@
       <legend>Investing the refund</legend>
       <label>Expected annual return (%) <input name="return" type="number" min="0" max="50" step="0.1" value="5"></label>
       <label>Years to plan over <input name="horizon" type="number" min="1" max="10" step="1" value="5"></label>
-      <label>TFSA room
+      <label>TFSA room ($)
         <input name="tfsaRoom" type="number" min="0" step="100" value="7000">
         <small>Room left at the end of the tax year above. A refund arrives the year after its return and goes into your TFSA until the room runs out, then into a non-registered account.</small>
       </label>
-      <label>TFSA room added each later year
+      <label>TFSA room added each later year ($)
         <input name="tfsaLater" type="number" min="0" step="100" value="7000">
         <small>The part of each year's new room that is left for refunds. Unused room carries forward. Enter 0 in both boxes if you fill your TFSA from other savings.</small>
       </label>

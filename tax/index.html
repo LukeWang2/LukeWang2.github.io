@@ -5,43 +5,90 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ontario RRSP and FHSA deduction optimizer</title>
   <style>
-    body { font: 16px/1.5 system-ui, sans-serif; margin: 0 auto; max-width: 46rem; padding: 1rem; }
-    fieldset { border: 0; display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); margin: 0 0 1rem; padding: 0; }
-    legend { font-weight: 600; padding: 0; }
-    label { align-content: start; display: grid; gap: 0.25rem; }
-    input, select { font: inherit; padding: 0.25rem; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border-bottom: 1px solid #ccc; padding: 0.25rem 0.5rem; text-align: right; }
-    th:first-child, td:first-child { text-align: left; }
-    small { color: #555; }
-    [hidden] { display: none; }
-    summary { border: 1px solid #767676; border-radius: 4px; cursor: pointer; display: inline-block; margin: 0.5rem 0 0.75rem; padding: 0.25rem 0.75rem; }
+    :root {
+      color-scheme: light dark;
+      --bg: #f3f5f8; --card: #ffffff; --text: #18222d; --muted: #586474; --line: #dbe1e8;
+      --accent: #0b5fc4; --on-accent: #ffffff; --accent-soft: #e7f0fc;
+      --notice-bg: #fff4ce; --notice-text: #4d3a00; --error: #b00020; --bar-off: #c4c9cf;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f141a; --card: #19212b; --text: #e6ebf1; --muted: #9ba8b7; --line: #2d3947;
+        --accent: #74aefc; --on-accent: #0b1520; --accent-soft: #17304e;
+        --notice-bg: #3a300f; --notice-text: #f3dd92; --error: #ff8f9d; --bar-off: #47525f;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; margin: 0; }
+    .top { background: var(--card); border-bottom: 1px solid var(--line); padding: 1.25rem 1.5rem; }
+    .top h1 { font-size: 1.6rem; line-height: 1.2; margin: 0 auto 0.4rem; max-width: 75rem; }
+    .top p { color: var(--muted); margin: 0 auto; max-width: 75rem; }
+    main { margin: 0 auto; max-width: 78rem; padding: 1.5rem; }
+    .layout { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 1fr); }
+    @media (min-width: 62rem) {
+      .layout { align-items: start; grid-template-columns: 22rem minmax(0, 1fr); }
+      form { max-height: calc(100vh - 2rem); overflow-y: auto; padding: 0.6rem 0.25rem 0 0; position: sticky; top: 1rem; }
+    }
+    fieldset, #later, #results, .notes { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+    fieldset { display: grid; gap: 0.85rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); margin: 0 0 1.4rem; min-width: 0; padding: 0.6rem 1rem 1rem; }
+    legend { background: var(--accent); border-radius: 999px; color: var(--on-accent); font-size: 0.8rem; font-weight: 600; padding: 0.1rem 0.75rem; }
+    label { align-content: start; display: grid; font-size: 0.9rem; font-weight: 600; gap: 0.25rem; }
+    input, select { background: var(--card); border: 1px solid var(--line); border-radius: 8px; color: var(--text); font: inherit; font-weight: 400; padding: 0.45rem 0.6rem; width: 100%; }
+    input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    small { color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+    [hidden] { display: none !important; }
+    #later { padding: 0.85rem 1rem; }
+    #later p { color: var(--muted); font-size: 0.9rem; margin: 0; }
+    #later-incomes { background: none; border: 0; margin: 0; padding: 0; }
+    #later-incomes legend { background: none; border-radius: 0; color: var(--muted); font-weight: 400; padding: 0 0 0.25rem; }
+    button, summary { background: var(--card); border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); cursor: pointer; font: inherit; font-size: 0.9rem; font-weight: 600; padding: 0.35rem 0.85rem; }
+    summary { display: inline-block; margin: 0.6rem 0 0.75rem; }
     details[open] .closed, details:not([open]) .open { display: none; }
-    figure { margin: 1.5rem 0; }
-    svg { display: block; width: 100%; }
-    svg text { fill: #333; font-size: 12px; }
-    svg .value { paint-order: stroke; stroke: #fff; stroke-width: 3px; }
-    svg .grid { stroke: #ddd; }
-    .used { fill: #0057b8; }
-    .unused { fill: #c4c9cf; }
+    #results { padding: 1.25rem 1.5rem; }
+    #results h2, .notes h2 { font-size: 1.2rem; margin: 2rem 0 0.5rem; }
+    #results :first-child, .notes h2 { margin-top: 0; }
+    .stats { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); margin-bottom: 1rem; }
+    .stat { background: var(--accent-soft); border-radius: 10px; display: grid; padding: 0.7rem 1rem; }
+    .stat span { color: var(--muted); font-size: 0.85rem; }
+    .stat b { font-size: 1.7rem; line-height: 1.25; }
+    .plan { background: var(--accent-soft); border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0; padding: 0.75rem 1.1rem; }
+    .plan h2 { margin: 0 0 0.25rem; }
+    .plan ul { margin: 0.25rem 0; padding-left: 1.2rem; }
+    .notice { background: var(--notice-bg); border-radius: 8px; color: var(--notice-text); padding: 0.5rem 0.75rem; }
+    .error { color: var(--error); font-weight: 600; }
+    .scroll { border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+    table { border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; width: 100%; }
+    th, td { border-bottom: 1px solid var(--line); padding: 0.45rem 0.7rem; text-align: right; }
+    th { background: var(--bg); color: var(--muted); font-size: 0.8rem; font-weight: 600; vertical-align: bottom; }
+    th:first-child, td:first-child { text-align: left; }
+    tfoot td { font-weight: 600; }
+    tr:last-child td { border-bottom: 0; }
     .steps th:last-child, .steps td:last-child { text-align: left; }
-    .steps .chosen td { background: #eef5fc; }
-    button { font: inherit; padding: 0.25rem 0.75rem; }
-    .plan { background: #eef5fc; border-left: 4px solid #0057b8; padding: 0.25rem 1rem; }
-    .scroll { overflow-x: auto; }
-    .notice { background: #fff4ce; padding: 0.5rem; }
-    .error { color: #b00020; }
+    .steps .chosen td { background: var(--accent-soft); }
+    figure { margin: 1.25rem 0; }
+    svg { display: block; width: 100%; }
+    svg text { fill: var(--muted); font-size: 12px; }
+    svg .value { fill: var(--text); paint-order: stroke; stroke: var(--card); stroke-width: 3px; }
+    svg .grid { stroke: var(--line); }
+    .used { fill: var(--accent); }
+    .unused { fill: var(--bar-off); }
+    .notes { color: var(--muted); font-size: 0.9rem; margin-top: 1.5rem; padding: 1.25rem 1.5rem; }
+    .notes h2 { color: var(--text); }
+    .notes ul { margin: 0 0 0.75rem; padding-left: 1.2rem; }
+    .notes p { margin: 0; }
   </style>
 </head>
 <body>
-<main>
+<header class="top">
   <h1>Ontario RRSP and FHSA deduction optimizer</h1>
   <p>
     A contribution to an RRSP or FHSA can be deducted in the year it is made or carried forward to a later year.
     This page finds the split that leaves you with the most money, counting the growth of each refund once it is invested.
     Calculations run in your browser. Nothing you enter is stored or sent anywhere.
   </p>
-
+</header>
+<main>
+  <div class="layout">
   <form>
     <fieldset>
       <legend>Tax year</legend>
@@ -115,7 +162,9 @@
   </form>
 
   <section id="results" aria-live="polite"></section>
+  </div>
 
+  <section class="notes">
   <h2>What the estimate covers</h2>
   <ul>
     <li>Federal and Ontario income tax on employment income for an Ontario resident, including CPP and EI credits, the Ontario surtax and the Ontario Health Premium.</li>
@@ -131,6 +180,7 @@
     <li>Outside the estimate: income-tested benefits such as the Canada Child Benefit and GST/HST credit, the Ontario low-income tax reduction, other income and deductions, the 1% a month charge on excess contributions, and, in the deduction plan, tax on later withdrawals.</li>
   </ul>
   <p>This is an estimate for planning, not tax advice.</p>
+  </section>
 </main>
 <script type="module" src="app.js"></script>
 </body>

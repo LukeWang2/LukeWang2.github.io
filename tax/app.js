@@ -153,7 +153,7 @@ const stepChanges = {
 // `fhsa` is deducted ahead of the RRSP.
 function rrspAdvice(year, income, fhsa, rates) {
   const room = field('rrspRoom');
-  if (room === 0) return '';
+  if (room === 0) return { html: '' };
   const withdrawRate = withdrawalRate(field('withdrawIncome'), rates);
   const later = `${percent(withdrawRate)}, the tax on the top dollars of ${money(field('withdrawIncome'))} a year`;
   const steps = refundSteps(income, fhsa, room, rates);
@@ -178,7 +178,7 @@ function rrspAdvice(year, income, fhsa, rates) {
         : 'Your RRSP room ends'}</td>
     </tr>`).join('');
 
-  return `
+  const html = `
     <section id="rrsp-advice">
       <h2>How much to put in your RRSP</h2>
       <p>${advice}</p>
@@ -196,6 +196,7 @@ function rrspAdvice(year, income, fhsa, rates) {
         Shaded rows are within the recommended amount.
       </p>
     </section>`;
+  return { html, best };
 }
 
 function render() {
@@ -304,7 +305,13 @@ function render() {
       <td>${money(Math.max(0, rooms[i] - rrspSoFar[i]))}</td>
     </tr>`).join('');
 
+  const rrspPart = rrspAdvice(year, incomes[0], fhsa, rates[0]);
   results.innerHTML = `
+    <div class="stats">
+      <div class="stat"><span>Deduct on your ${year} return</span><b>${money(plan.deductions[0])}</b></div>
+      <div class="stat"><span>Refund for ${year}</span><b>${money(plan.refunds[0])}</b></div>
+      ${rrspPart.best === undefined ? '' : `<div class="stat"><span>RRSP to put in for ${year}</span><b>${money(rrspPart.best)}</b></div>`}
+    </div>
     <div class="plan">
       <h2>Recommended plan</h2>
       ${advice}
@@ -315,7 +322,7 @@ function render() {
       and ${money(incomeTax(incomes[0], plan.deductions[0], rates[0]))} after.
       Room left to contribute for ${year}: RRSP ${money(Math.max(0, rooms[0] - rrsp))}${fhsaLeftToContribute}.
     </p>
-    ${rrspAdvice(year, incomes[0], fhsa, rates[0])}
+    ${rrspPart.html}
     ${charted.length ? `
       <h2>What each deducted dollar gets back</h2>
       <p>

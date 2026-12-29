@@ -30,8 +30,6 @@
     /* The canvas draws the name inside this box, so the box keeps the heading's place in the layout. */
     .live h1 { aspect-ratio: 5 / 1; background: none; font-size: 1rem; max-height: 46svh; overflow: hidden; user-select: none; width: min(100%, 68rem); }
     @media (max-width: 40rem) { .live h1 { aspect-ratio: 6 / 5; } }
-    .hint { color: var(--muted); font-size: 0.9rem; margin: 0; position: relative; text-align: center; }
-    html:not(.live) .hint { display: none; }
     nav { border-top: 1px solid var(--line); display: grid; margin-top: 0.75rem; position: relative; width: min(100%, 36rem); }
     nav a { align-items: baseline; border-bottom: 1px solid var(--line); color: var(--text); display: flex; gap: 1rem; padding: 0.7rem 0.25rem; text-decoration: none; }
     nav b { font-weight: 600; }
@@ -48,7 +46,6 @@
   <header class="hero">
     <canvas aria-hidden="true"></canvas>
     <h1>Luke Wang</h1>
-    <p class="hint">Push the dots around. Tap or click to blow them up.</p>
     <!-- One row per page: <a href="/page/"><b>Title</b><span>A few words about it</span></a> -->
     <nav aria-label="Pages">
       <a href="/tax/"><b>Tax optimizer</b><span>Ontario RRSP and FHSA deductions</span></a>

@@ -130,18 +130,60 @@ export function growthFactors(incomes, annualReturn, taxableAccount, rates) {
 // Every dollar deducted in the first year its cap allows.
 export const earliestDeductions = (caps) => caps.map((cap, year) => cap - (caps[year - 1] ?? 0));
 
-export function evaluate(deductions, incomes, growth, rates) {
+// The refund of each year's deduction and its value when the last year's refund arrives.
+// `shelter` holds the TFSA `growth` factors and the TFSA `room` open by the time each refund arrives.
+// Each refund fills the TFSA room left and the rest grows at `growth`. Without `shelter` every refund grows at `growth`.
+export function evaluate(deductions, incomes, growth, rates, shelter) {
   const refunds = deductions.map((deduction, year) => refund(incomes[year], deduction, rates[year]));
-  const values = refunds.map((amount, year) => amount * growth[year]);
-  return { deductions, refunds, values, value: sum(values) };
+  let used = 0;
+  const sheltered = refunds.map((amount, year) => {
+    const part = shelter ? Math.max(0, Math.min(amount, shelter.room[year] - used)) : 0;
+    used += part;
+    return part;
+  });
+  const values = refunds.map((amount, year) =>
+    amount * growth[year] + sheltered[year] * ((shelter?.growth[year] ?? growth[year]) - growth[year]));
+  return { deductions, refunds, sheltered, values, value: sum(values) };
 }
 
 // Splits `total` of deductions across the years to maximize the grown value of the refunds.
 // Equal-value plans resolve to the earliest year, and deductions that save no tax stay unclaimed.
 // `caps` is the most that can be deducted in total by the end of each year. It never falls from one year to the next.
-export function optimize({ incomes, total, growth, rates, step = 100, caps = incomes.map(() => total) }) {
+// With `shelter`, the search treats all the TFSA room so far as open to each year's refund. The plan it finds is then
+// improved by moving amounts between years for as long as the plan's value rises.
+export function optimize({ incomes, total, growth, rates, step = 100, caps = incomes.map(() => total), shelter }) {
+  const value = (deductions) => evaluate(deductions, incomes, growth, rates, shelter);
+  let best = value(search({ incomes, total, growth, rates, step, caps, shelter }));
+  for (let size = shelter ? step * 32 : 0; size >= step; size /= 2) {
+    for (let improved = true; improved;) {
+      improved = false;
+      for (let from = 0; from < incomes.length; from++) {
+        for (let to = 0; to < incomes.length; to++) {
+          if (to === from || best.deductions[from] < size) continue;
+          const moved = best.deductions.map((d, year) => d + (year === to ? size : 0) - (year === from ? size : 0));
+          if (moved.some((_, year) => sum(moved.slice(0, year + 1)) > caps[year] + EPSILON)) continue;
+          const plan = value(moved);
+          if (plan.value > best.value + EPSILON) {
+            best = plan;
+            improved = true;
+          }
+        }
+      }
+    }
+  }
+  // The search rounds each cap down to a whole step, which can leave it just short of deducting as early as allowed.
+  const earliest = value(earliestDeductions(caps));
+  return earliest.value > best.value + EPSILON ? earliest : best;
+}
+
+// The best deductions when all the TFSA room so far is open to each year's refund.
+function search({ incomes, total, growth, rates, step, caps, shelter }) {
   const units = Math.floor(total / step);
-  const gain = (year, deduction) => growth[year] * refund(incomes[year], deduction, rates[year]);
+  const gain = (year, deduction) => {
+    const amount = refund(incomes[year], deduction, rates[year]);
+    const sheltered = shelter ? Math.min(amount, shelter.room[year]) : 0;
+    return amount * growth[year] + sheltered * ((shelter?.growth[year] ?? growth[year]) - growth[year]);
+  };
 
   let bestLater = new Float64Array(units + 1);
   const picks = [];
@@ -180,11 +222,7 @@ export function optimize({ incomes, total, growth, rates, step = 100, caps = inc
       : 0));
   const bestExtra = Math.max(...extra);
   if (remainder > 0 && bestExtra > EPSILON) deductions[extra.indexOf(bestExtra)] += remainder;
-
-  // The search rounds each cap down to a whole step, which can leave it just short of deducting as early as allowed.
-  const plan = evaluate(deductions, incomes, growth, rates);
-  const earliest = evaluate(earliestDeductions(caps), incomes, growth, rates);
-  return earliest.value > plan.value + EPSILON ? earliest : plan;
+  return deductions;
 }
 
 // RRSP contributions count for a tax year until the 60th day of the next year, or the following Monday.

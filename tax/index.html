@@ -86,13 +86,15 @@
     <fieldset>
       <legend>Investing the refund</legend>
       <label>Expected annual return (%) <input name="return" type="number" min="0" max="50" step="0.1" value="5"></label>
-      <label>Refund is invested in
-        <select name="account">
-          <option value="tfsa">TFSA</option>
-          <option value="taxable">Non-registered account</option>
-        </select>
-      </label>
       <label>Years to plan over <input name="horizon" type="number" min="1" max="10" step="1" value="5"></label>
+      <label>TFSA room
+        <input name="tfsaRoom" type="number" min="0" step="100" value="7000">
+        <small>Room left at the end of the tax year above. A refund arrives the year after its return and goes into your TFSA until the room runs out, then into a non-registered account.</small>
+      </label>
+      <label>TFSA room added each later year
+        <input name="tfsaLater" type="number" min="0" step="100" value="7000">
+        <small>The part of each year's new room that is left for refunds. Unused room carries forward. Enter 0 in both boxes if you fill your TFSA from other savings.</small>
+      </label>
     </fieldset>
     <div id="later">
       <p>Income in later years is estimated: each year is the year before it raised by inflation.</p>
@@ -116,7 +118,7 @@
     <li>What you put in during later years is the same amount each year, limited by your room. It goes in by that year's deadline and can be deducted from that year on.</li>
     <li>FHSA room for later years adds the annual limit plus up to one year of unused room, until the lifetime limit.</li>
     <li>RRSP room for later years adds 18% of the previous year's income, up to the annual limit, with no pension adjustment.</li>
-    <li>A refund in a non-registered account has its yearly return taxed as a capital gain at that year's marginal rate.</li>
+    <li>A refund arrives the year after its return. It goes into the TFSA room you have left then, and the rest into a non-registered account, where the yearly return is taxed as a capital gain at that year's marginal rate.</li>
     <li>Outside the estimate: income-tested benefits such as the Canada Child Benefit and GST/HST credit, the Ontario low-income tax reduction, other income and deductions, the 1% a month charge on excess contributions, and tax on later withdrawals.</li>
   </ul>
   <p>This is an estimate for planning, not tax advice.</p>

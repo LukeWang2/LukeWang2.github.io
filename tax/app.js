@@ -179,12 +179,18 @@ function render() {
     .map(([account, perYear, put]) => `Your ${account} room limits what you put in after ${year} to ${money(sum(put.slice(1)))} instead of ${money(perYear * laterYears)}.`);
 
   const caps = deductionCaps(rrspSoFar, fhsaSoFar, rooms);
-  const growth = growthFactors(incomes, field('return') / 100, form.elements.account.value === 'taxable', rates);
+  // Refunds grow in a non-registered account, except the part that fits in TFSA room.
+  const growth = growthFactors(incomes, field('return') / 100, true, rates);
+  const shelter = {
+    growth: growthFactors(incomes, field('return') / 100, false, rates),
+    // A refund arrives the year after its return, once that year's new room has been added.
+    room: incomes.map((_, i) => field('tfsaRoom') + (i + 1) * field('tfsaLater')),
+  };
   // A coarser step above $200,000 keeps the search under 2,000 steps.
   const step = 100 * Math.max(1, Math.ceil(total / 200000));
-  const plan = optimize({ incomes, total, growth, rates, step, caps });
+  const plan = optimize({ incomes, total, growth, rates, step, caps, shelter });
   // The plan to compare against: every dollar deducted in the first year it is allowed.
-  const earliest = evaluate(earliestDeductions(caps), incomes, growth, rates);
+  const earliest = evaluate(earliestDeductions(caps), incomes, growth, rates, shelter);
   const earliestLabel = caps[0] < total ? 'each amount as early as it is allowed' : `${money(total)} in ${year}`;
   const unclaimed = total - sum(plan.deductions);
   const gain = plan.value - earliest.value;
@@ -230,6 +236,7 @@ function render() {
       <td>${money(rrspIn[i] + fhsaIn[i])}</td>
       <td>${money(plan.deductions[i])}</td>
       <td>${money(plan.refunds[i])}</td>
+      <td>${money(plan.sheltered[i])}</td>
       <td>${money(plan.values[i])}</td>
       <td>${money(Math.max(0, rooms[i] - rrspSoFar[i]))}</td>
     </tr>`).join('');
@@ -258,16 +265,16 @@ function render() {
     <div class="scroll">
       <table>
         <thead>
-          <tr><th>Year</th><th>Income</th><th>Marginal rate</th><th>Becomes deductible</th><th>Deduct</th><th>Refund</th><th>Refund value in ${lastYear}</th><th>RRSP room left</th></tr>
+          <tr><th>Year</th><th>Income</th><th>Marginal rate</th><th>Becomes deductible</th><th>Deduct</th><th>Refund</th><th>Refund to TFSA</th><th>Refund value in ${lastYear}</th><th>RRSP room left</th></tr>
         </thead>
         <tbody>${rows}</tbody>
         <tfoot>
-          <tr><td colspan="5">Recommended plan</td><td>${money(sum(plan.refunds))}</td><td>${money(plan.value)}</td><td></td></tr>
-          <tr><td colspan="5">Deduct ${earliestLabel}</td><td>${money(sum(earliest.refunds))}</td><td>${money(earliest.value)}</td><td></td></tr>
+          <tr><td colspan="5">Recommended plan</td><td>${money(sum(plan.refunds))}</td><td>${money(sum(plan.sheltered))}</td><td>${money(plan.value)}</td><td></td></tr>
+          <tr><td colspan="5">Deduct ${earliestLabel}</td><td>${money(sum(earliest.refunds))}</td><td>${money(sum(earliest.sheltered))}</td><td>${money(earliest.value)}</td><td></td></tr>
         </tfoot>
       </table>
     </div>
-    <p>Becomes deductible is what you put in that year. For ${year} it is everything you have yet to deduct. RRSP room left is what you could still add that year.</p>
+    <p>Becomes deductible is what you put in that year. For ${year} it is everything you have yet to deduct. Refund to TFSA is the part of the refund that fits in your TFSA room when it arrives the next year. The ${lastYear} refund arrives as the plan ends, so it counts at its amount wherever it goes. RRSP room left is what you could still add that year.</p>
     ${unclaimed >= 0.5 ? `<p>${money(unclaimed)} stays undeducted in these years and remains available after ${lastYear}.</p>` : ''}
     <p>
       RRSP and FHSA deductions lower taxable income in the same way.

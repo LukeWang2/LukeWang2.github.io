@@ -54,7 +54,24 @@ export const refund = (income, deduction, rates) =>
 // Tax saved per dollar by the first $100 deducted.
 export const marginalRate = (income, rates) => refund(income, 100, rates) / 100;
 
-// In the plan functions below, `incomes`, `growth` and `rates` hold one entry per plan year.
+// In the plan functions below, `incomes`, `growth`, `rates` and `caps` hold one entry per plan year.
+
+// Income for each plan year: the entered amount, or the previous year's income raised by inflation.
+export function projectIncomes(first, entered, inflation) {
+  const incomes = [first];
+  for (const income of entered) incomes.push(income ?? Math.round(incomes.at(-1) * (1 + inflation)));
+  return incomes;
+}
+
+// RRSP room accumulated by each plan year: the first year's room plus the new room of each later year.
+export function rrspRoomByYear(room, incomes, rates) {
+  const rooms = [room];
+  for (let year = 1; year < incomes.length; year++) {
+    const { earnedIncomeRate, dollarLimit } = rates[year].rrsp;
+    rooms.push(rooms.at(-1) + Math.min(earnedIncomeRate * incomes[year - 1], dollarLimit));
+  }
+  return rooms;
+}
 
 // Factor by which each year's refund grows by the time the last year's refund arrives.
 // In a taxable account the yearly return is taxed as a capital gain at that year's marginal rate.
@@ -66,6 +83,9 @@ export function growthFactors(incomes, annualReturn, taxableAccount, rates) {
   return incomes.map((_, year) => yearly.slice(year + 1).reduce((a, b) => a * b, 1));
 }
 
+// Every dollar deducted in the first year its cap allows.
+export const earliestDeductions = (caps) => caps.map((cap, year) => cap - (caps[year - 1] ?? 0));
+
 export function evaluate(deductions, incomes, growth, rates) {
   const refunds = deductions.map((deduction, year) => refund(incomes[year], deduction, rates[year]));
   const values = refunds.map((amount, year) => amount * growth[year]);
@@ -74,7 +94,8 @@ export function evaluate(deductions, incomes, growth, rates) {
 
 // Splits `total` of deductions across the years to maximize the grown value of the refunds.
 // Equal-value plans resolve to the earliest year, and deductions that save no tax stay unclaimed.
-export function optimize({ incomes, total, growth, rates, step = 100 }) {
+// `caps` is the most that can be deducted in total by the end of each year. It never falls from one year to the next.
+export function optimize({ incomes, total, growth, rates, step = 100, caps = incomes.map(() => total) }) {
   const units = Math.floor(total / step);
   const gain = (year, deduction) => growth[year] * refund(incomes[year], deduction, rates[year]);
 
@@ -85,8 +106,10 @@ export function optimize({ incomes, total, growth, rates, step = 100 }) {
     const useful = gains.findIndex((g) => g >= gains[units] - EPSILON);
     const best = new Float64Array(units + 1);
     const pick = new Int32Array(units + 1);
+    // Units that stay undeducted at the end of this year under its cap.
+    const held = Math.max(0, units - Math.floor((caps[year] + EPSILON) / step));
     for (let budget = 0; budget <= units; budget++) {
-      for (let k = Math.min(budget, useful); k >= 0; k--) {
+      for (let k = Math.min(budget - held, useful); k >= 0; k--) {
         const value = gains[k] + bestLater[budget - k];
         if (value > best[budget] + EPSILON) {
           best[budget] = value;
@@ -106,11 +129,18 @@ export function optimize({ incomes, total, growth, rates, step = 100 }) {
   }
 
   const remainder = total - units * step;
-  const extra = deductions.map((d, year) => gain(year, d + remainder) - gain(year, d));
+  const deductedBy = deductions.map((_, year) => sum(deductions.slice(0, year + 1)));
+  const extra = deductions.map((d, year) =>
+    (deductedBy.slice(year).every((deducted, i) => deducted + remainder <= caps[year + i] + EPSILON)
+      ? gain(year, d + remainder) - gain(year, d)
+      : 0));
   const bestExtra = Math.max(...extra);
   if (remainder > 0 && bestExtra > EPSILON) deductions[extra.indexOf(bestExtra)] += remainder;
 
-  return evaluate(deductions, incomes, growth, rates);
+  // The search rounds each cap down to a whole step, which can leave it just short of deducting as early as allowed.
+  const plan = evaluate(deductions, incomes, growth, rates);
+  const earliest = evaluate(earliestDeductions(caps), incomes, growth, rates);
+  return earliest.value > plan.value + EPSILON ? earliest : plan;
 }
 
 // RRSP contributions count for a tax year until the 60th day of the next year, or the following Monday.

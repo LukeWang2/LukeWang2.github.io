@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RATES, ratesFor } from './rates.js';
-import { evaluate, growthFactors, healthPremium, incomeTax, optimize, refund, rrspDeadline } from './tax.js';
+import {
+  earliestDeductions, evaluate, growthFactors, healthPremium, incomeTax, optimize, projectIncomes, refund, rrspDeadline, rrspRoomByYear,
+} from './tax.js';
 
 const rates = ratesFor(2026, 0.02);
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} is not ${expected}`);
@@ -102,6 +104,53 @@ test('deductions that save no tax stay unclaimed', () => {
   assert.deepEqual(plan.deductions, [0]);
 });
 
+test('later incomes rise with inflation from the latest entered income', () => {
+  assert.deepEqual(projectIncomes(100000, [null, 150000, null], 0.02), [100000, 102000, 150000, 153000]);
+  assert.deepEqual(projectIncomes(100000, [0, null], 0.02), [100000, 0, 0]);
+});
+
+test('new RRSP room is 18% of the previous year\'s income up to the dollar limit', () => {
+  const byYear = [rates, ratesFor(2027, 0.02), ratesFor(2028, 0.02)];
+  assert.deepEqual(rrspRoomByYear(5000, [100000, 300000, 0], byYear), [5000, 23000, 23000 + Math.round(35390 * 1.02)]);
+});
+
+test('contributions above this year\'s cap wait for a later year', () => {
+  const incomes = [90000, 90000, 90000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes), caps: [6000, 6000, 9000] });
+  assert.deepEqual(plan.deductions, [6000, 0, 3000]);
+});
+
+test('a cap between steps still deducts as early as allowed', () => {
+  const incomes = [90000, 90000];
+  const caps = [6050, 10000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes), caps });
+  assert.deepEqual(plan.deductions, [6050, 3950]);
+  assert.deepEqual(plan.deductions, earliestDeductions(caps));
+});
+
+test('contributions above the last cap stay unclaimed', () => {
+  const incomes = [90000, 90000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes), caps: [0, 4000] });
+  assert.deepEqual(plan.deductions, [0, 4000]);
+});
+
+test('a higher income later still defers the deduction under a cap', () => {
+  const incomes = [60000, 200000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 10000, growth, rates: flat(incomes), caps: [10000, 10000] });
+  assert.deepEqual(plan.deductions, [0, 10000]);
+});
+
+test('a remainder smaller than the step respects the cap', () => {
+  const incomes = [90000, 90000];
+  const growth = growthFactors(incomes, 0.05, false, flat(incomes));
+  const plan = optimize({ incomes, total: 6050, growth, rates: flat(incomes), caps: [6000, 6050] });
+  assert.deepEqual(plan.deductions, [6000, 50]);
+});
+
 test('a taxable account grows a refund less than a TFSA', () => {
   const incomes = [100000, 100000, 100000];
   const tfsa = growthFactors(incomes, 0.05, false, flat(incomes));
@@ -149,6 +198,7 @@ test('every rates entry is well formed', () => {
     assert.ok(ascending(entry.ontario.healthPremium), `${year} health premium order`);
     assert.ok(entry.federal.basicPersonalMax >= entry.federal.basicPersonalMin, `${year} basic personal amount`);
     assert.ok(entry.cpp.yampe > entry.cpp.ympe, `${year} CPP ceilings`);
+    assert.ok(entry.rrsp.dollarLimit > 0, `${year} RRSP dollar limit`);
   }
 });
 

@@ -1,12 +1,17 @@
 import { RATES, ratesFor } from './rates.js';
-import { evaluate, growthFactors, incomeTax, marginalRate, optimize, refund, rrspDeadline } from './tax.js';
+import {
+  earliestDeductions, evaluate, growthFactors, incomeTax, marginalRate, optimize, projectIncomes, refund, rrspDeadline,
+  rrspRoomByYear,
+} from './tax.js';
 
 const form = document.querySelector('form');
 const results = document.getElementById('results');
 const laterIncomes = document.getElementById('later-incomes');
+const maxYears = Number(form.elements.horizon.max);
 
+const sum = (values) => values.reduce((a, b) => a + b, 0);
 const amount = (value) => Math.max(0, Number(value) || 0);
-const field = (name) => amount(form.elements[name].value);
+const field = (name) => Math.min(amount(form.elements[name].value), Number(form.elements[name].max) || Infinity);
 const money = new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 }).format;
 const percent = new Intl.NumberFormat('en-CA', { style: 'percent', maximumFractionDigits: 2 }).format;
 const longDate = new Intl.DateTimeFormat('en-CA', { dateStyle: 'long' }).format;
@@ -19,38 +24,45 @@ for (let year = firstYear; year <= Math.max(thisYear + 1, ...officialYears); yea
 }
 form.elements.year.value = Math.max(thisYear, firstYear);
 
-// Keeps one income input per later year and returns the income for every year of the plan.
-function readIncomes(year) {
-  const years = Math.min(10, Math.max(1, Math.round(field('horizon'))));
-  const labels = laterIncomes.getElementsByTagName('label');
-  while (labels.length > years - 1) labels[labels.length - 1].remove();
-  while (labels.length < years - 1) {
-    const label = document.createElement('label');
-    const input = Object.assign(document.createElement('input'), { type: 'number', min: 0, step: 1000 });
-    label.append(document.createElement('span'), input);
-    laterIncomes.append(label);
-  }
+// One income input for each later year a plan can cover.
+for (let i = 1; i < maxYears; i++) {
+  const label = document.createElement('label');
+  const input = Object.assign(document.createElement('input'), { type: 'number', min: 0, step: 1000 });
+  label.append(document.createElement('span'), input);
+  laterIncomes.append(label);
+}
+const laterLabels = [...laterIncomes.children];
 
-  const income = field('income');
-  return [income, ...[...labels].map((label, i) => {
-    const input = label.lastChild;
+// Shows an income input for each later year of the plan and returns the income for every year.
+function readIncomes(year, inflation) {
+  const years = Math.min(maxYears, Math.max(1, Math.round(field('horizon'))));
+  laterIncomes.parentElement.hidden = years === 1;
+  laterLabels.forEach((label, i) => { label.hidden = i >= years - 1; });
+
+  const shown = laterLabels.slice(0, years - 1);
+  const entered = shown.map(({ lastChild: input }) => (input.value === '' ? null : amount(input.value)));
+  const incomes = projectIncomes(field('income'), entered, inflation);
+  shown.forEach((label, i) => {
     label.firstChild.textContent = `Income in ${year + i + 1}`;
-    input.placeholder = income;
-    return input.value === '' ? income : amount(input.value);
-  })];
+    label.lastChild.placeholder = Math.round(incomes[i] * (1 + inflation));
+  });
+  return incomes;
 }
 
 function validate(rates) {
   const fhsaMax = rates.fhsa.annualLimit + rates.fhsa.carryForwardCap;
   return [
-    field('rrsp') > field('rrspRoom') && 'RRSP contributions to deduct are more than your RRSP deduction limit.',
-    field('fhsaRoom') > fhsaMax && `FHSA participation room for one year is at most ${money(fhsaMax)}.`,
-    field('fhsa') > field('fhsaRoom') && 'FHSA contributions to deduct are more than your FHSA participation room.',
+    field('fhsaRoom') > fhsaMax && `FHSA room for one year is at most ${money(fhsaMax)}.`,
+    field('fhsa') > field('fhsaRoom') && 'FHSA contributed this year is more than your FHSA room.',
   ].filter(Boolean);
 }
 
 function notices(rates) {
   const lines = [];
+  const excess = field('rrsp') - field('rrspRoom');
+  if (excess > 0) {
+    lines.push(`You have contributed ${money(excess)} more than your RRSP room. That part can be deducted only once a later year adds room. The CRA charges 1% a month on an excess over ${money(rates[0].rrsp.excessAllowance)}.`);
+  }
   const estimated = rates.find((entry) => entry.estimated);
   if (estimated) {
     lines.push(`Official rates for the years marked estimated are not loaded. Those years use ${estimated.baseYear} figures indexed by ${field('inflation')}% a year.`);
@@ -62,27 +74,63 @@ function notices(rates) {
   return lines.map((line) => `<p class="notice">${line}</p>`).join('');
 }
 
-function chart(income, total, rates) {
-  const points = 60;
-  const top = refund(income, total, rates) || 1;
-  const line = Array.from({ length: points + 1 }, (_, i) => {
-    const deduction = (total * i) / points;
-    return `${(300 * i) / points},${100 - (100 * refund(income, deduction, rates)) / top}`;
-  }).join(' ');
+// Share of each slice of `total` that comes back as a refund, from the first dollar deducted to the last.
+function refundRates(income, total, rates) {
+  const count = Math.min(120, Math.ceil(total / 100));
+  const slice = total / count;
+  return Array.from({ length: count }, (_, i) =>
+    (refund(income, (i + 1) * slice, rates) - refund(income, i * slice, rates)) / slice);
+}
+
+// Bar chart of `bars` for one year, with the slices deducted that year in blue. `top` is the highest rate on the axis.
+function chart({ year, bars, deducted, refunded }, total, top) {
+  const [left, right, bottom, height] = [40, 552, 200, 180];
+  const width = (right - left) / bars.length;
+  const slice = total / bars.length;
+  const y = (rate) => bottom - (height * rate) / top;
+
+  const rects = bars.map((rate, i) => `
+    <rect class="${i * slice < deducted ? 'used' : 'unused'}" x="${left + i * width}" y="${y(rate)}" width="${width}" height="${bottom - y(rate)}">
+      <title>${money(i * slice)} to ${money((i + 1) * slice)}: ${percent(rate)} comes back</title>
+    </rect>`);
+
+  const grid = Array.from({ length: Math.round(top * 10) + 1 }, (_, i) => `
+    <line class="grid" x1="${left}" x2="${right}" y1="${y(i / 10)}" y2="${y(i / 10)}" />
+    <text x="${left - 6}" y="${y(i / 10)}" dy="0.35em" text-anchor="end">${i * 10}%</text>`);
+
+  const ticks = ['start', 'middle', 'middle', 'middle', 'end'].map((anchor, i) => `
+    <text x="${left + ((right - left) * i) / 4}" y="${bottom + 16}" text-anchor="${anchor}">${money((total * i) / 4)}</text>`);
+
+  // A rate label above each run of equal bars that is wide enough to hold it.
+  const values = [];
+  for (let start = 0, i = 1; i <= bars.length; i++) {
+    if (i < bars.length && Math.abs(bars[i] - bars[start]) < 0.0005) continue;
+    if (i - start >= bars.length * 0.15) {
+      values.push(`<text class="value" x="${left + ((start + i) / 2) * width}" y="${y(bars[start]) - 5}" text-anchor="middle">${percent(bars[start])}</text>`);
+    }
+    start = i;
+  }
+
   return `
-    <svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img"
-         aria-label="Refund in ${rates.year} rising from ${money(0)} to ${money(top)} as the deduction rises from ${money(0)} to ${money(total)}">
-      <polyline points="${line}" fill="none" stroke="#0057b8" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-    </svg>
-    <p>Refund in ${rates.year} for a deduction from ${money(0)} to ${money(total)}. The slope is your marginal rate, so each bend is a bracket, surtax or health premium threshold.</p>`;
+    <figure>
+      <figcaption><strong>${year}:</strong> deduct ${money(deducted)}, refund ${money(refunded)} (${percent(refunded / deducted)} back)</figcaption>
+      <svg viewBox="0 0 560 240" role="img"
+           aria-label="Share of each deducted dollar refunded in ${year}: ${percent(bars[0])} on the first dollars and ${percent(bars.at(-1))} on the last. The plan deducts ${money(deducted)} of ${money(total)}.">
+        ${grid.join('')}
+        <g shape-rendering="crispEdges">${rects.join('')}</g>
+        ${values.join('')}
+        ${ticks.join('')}
+        <text x="${(left + right) / 2}" y="${bottom + 34}" text-anchor="middle">Amount deducted in ${year}</text>
+      </svg>
+    </figure>`;
 }
 
 function render() {
   const year = Number(form.elements.year.value);
-  const incomes = readIncomes(year);
+  const inflation = field('inflation') / 100;
+  const incomes = readIncomes(year, inflation);
   const lastYear = year + incomes.length - 1;
   // One entry per plan year: official figures where loaded, the latest official figures indexed forward after that.
-  const inflation = field('inflation') / 100;
   const rates = incomes.map((_, i) => ratesFor(year + i, inflation));
 
   const errors = validate(rates[0]);
@@ -91,14 +139,52 @@ function render() {
     return;
   }
 
-  const total = field('rrsp') + field('fhsa');
+  const rrsp = field('rrsp');
+  const fhsa = field('fhsa') + field('fhsaCarried');
+  const total = rrsp + fhsa;
+  const rooms = rrspRoomByYear(field('rrspRoom'), incomes, rates);
+  // The most that can be deducted by the end of each year: every FHSA dollar plus the RRSP dollars within room.
+  const caps = rooms.map((room) => fhsa + Math.min(rrsp, room));
   const growth = growthFactors(incomes, field('return') / 100, form.elements.account.value === 'taxable', rates);
   // A coarser step above $200,000 keeps the search under 2,000 steps.
   const step = 100 * Math.max(1, Math.ceil(total / 200000));
-  const plan = optimize({ incomes, total, growth, rates, step });
-  const allNow = evaluate(incomes.map((_, i) => (i === 0 ? total : 0)), incomes, growth, rates);
-  const unclaimed = total - plan.deductions.reduce((a, b) => a + b, 0);
-  const gain = plan.value - allNow.value;
+  const plan = optimize({ incomes, total, growth, rates, step, caps });
+  // The plan to compare against: every dollar deducted in the first year it is allowed.
+  const earliest = evaluate(earliestDeductions(caps), incomes, growth, rates);
+  const earliestLabel = caps[0] < total ? 'as early as your room allows' : `${money(total)} in ${year}`;
+  const unclaimed = total - sum(plan.deductions);
+  const gain = plan.value - earliest.value;
+
+  // Each year's deduction is claimed from the FHSA first, which keeps the RRSP part within RRSP room.
+  let fhsaLeft = fhsa;
+  const actions = plan.deductions.map((deduction, i) => {
+    if (deduction === 0) return '';
+    const fromFhsa = Math.min(deduction, fhsaLeft);
+    fhsaLeft -= fromFhsa;
+    const accounts = [fromFhsa > 0 && `FHSA ${money(fromFhsa)}`, deduction > fromFhsa && `RRSP ${money(deduction - fromFhsa)}`];
+    return `
+    <li>On your ${year + i} return, deduct <strong>${money(deduction)}</strong> (${accounts.filter(Boolean).join(', ')}) for a refund of ${money(plan.refunds[i])}.</li>`;
+  });
+
+  let advice = `<ul>${actions.join('')}</ul>`;
+  if (total === 0) {
+    advice = '<p>Enter what you have contributed to see a plan.</p>';
+  } else if (caps.at(-1) === 0) {
+    advice = '<p>Your RRSP room does not allow a deduction in these years.</p>';
+  } else if (sum(plan.deductions) === 0) {
+    advice = '<p>No deduction lowers your tax in these years.</p>';
+  } else if (gain >= 1) {
+    advice += `<p>This plan is worth ${money(gain)} more by ${lastYear} than deducting ${earliestLabel}.</p>`;
+  } else if (plan.deductions.some((deduction, i) => Math.abs(deduction - earliest.deductions[i]) >= 0.5)) {
+    advice += `<p>This plan is worth less than ${money(1)} more than deducting ${earliestLabel}, so that works as well.</p>`;
+  } else if (incomes.length > 1) {
+    advice += '<p>Deducting as early as you can is best here. No later year saves enough extra tax to make up for the growth an earlier refund earns.</p>';
+  }
+
+  const charted = plan.deductions.flatMap((deducted, i) => (deducted > 0
+    ? [{ year: year + i, bars: refundRates(incomes[i], total, rates[i]), deducted, refunded: plan.refunds[i] }]
+    : []));
+  const top = Math.ceil(Math.max(...charted.flatMap(({ bars }) => bars)) * 10) / 10;
 
   const rows = incomes.map((income, i) => `
     <tr>
@@ -108,38 +194,60 @@ function render() {
       <td>${money(plan.deductions[i])}</td>
       <td>${money(plan.refunds[i])}</td>
       <td>${money(plan.values[i])}</td>
+      <td>${money(Math.max(0, rooms[i] - rrsp))}</td>
     </tr>`).join('');
 
   results.innerHTML = `
-    <h2>Recommended deductions</h2>
+    <div class="plan">
+      <h2>Recommended plan</h2>
+      ${advice}
+    </div>
     ${notices(rates)}
     <p>
-      Tax for ${year} before these deductions is ${money(incomeTax(incomes[0], 0, rates[0]))}.
-      ${gain >= 1
-        ? `The plan below is worth ${money(gain)} more by ${lastYear} than deducting all ${money(total)} in ${year}.`
-        : `Deducting all ${money(total)} in ${year} is the best plan.`}
+      Tax for ${year} is ${money(incomeTax(incomes[0], 0, rates[0]))} before deductions
+      and ${money(incomeTax(incomes[0], plan.deductions[0], rates[0]))} after.
+      Room left to contribute for ${year}: RRSP ${money(Math.max(0, rooms[0] - rrsp))}, FHSA ${money(field('fhsaRoom') - field('fhsa'))}.
     </p>
-    <table>
-      <thead>
-        <tr><th>Year</th><th>Income</th><th>Marginal rate</th><th>Deduct</th><th>Refund</th><th>Refund value in ${lastYear}</th></tr>
-      </thead>
-      <tbody>${rows}</tbody>
-      <tfoot>
-        <tr><td colspan="4">Recommended plan</td><td>${money(plan.refunds.reduce((a, b) => a + b, 0))}</td><td>${money(plan.value)}</td></tr>
-        <tr><td colspan="4">Deduct everything in ${year}</td><td>${money(allNow.refunds[0])}</td><td>${money(allNow.value)}</td></tr>
-      </tfoot>
-    </table>
-    ${unclaimed >= 0.5 ? `<p>${money(unclaimed)} saves no tax in these years and stays available to deduct after ${lastYear}.</p>` : ''}
+    ${charted.length ? `
+      <h2>What each deducted dollar gets back</h2>
+      <p>
+        Each bar is a slice of your ${money(total)} of contributions, deducted from your top dollar of income down.
+        Its height is the share of that slice that comes back as a refund.
+        Blue slices are deducted that year. Grey slices are deducted in another year or kept for later.
+        Hover over a bar for its amounts.
+      </p>
+      ${charted.map((entry) => chart(entry, total, top)).join('')}` : ''}
+    <h2>Year by year</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Year</th><th>Income</th><th>Marginal rate</th><th>Deduct</th><th>Refund</th><th>Refund value in ${lastYear}</th><th>RRSP room left</th></tr>
+        </thead>
+        <tbody>${rows}</tbody>
+        <tfoot>
+          <tr><td colspan="4">Recommended plan</td><td>${money(sum(plan.refunds))}</td><td>${money(plan.value)}</td><td></td></tr>
+          <tr><td colspan="4">Deduct ${earliestLabel}</td><td>${money(sum(earliest.refunds))}</td><td>${money(earliest.value)}</td><td></td></tr>
+        </tfoot>
+      </table>
+    </div>
+    <p>RRSP room left is what you could still contribute that year if you add nothing more before then.</p>
+    ${unclaimed >= 0.5 ? `<p>${money(unclaimed)} stays undeducted in these years and remains available after ${lastYear}.</p>` : ''}
     <p>
-      RRSP and FHSA deductions lower taxable income in the same way, so each year's amount can come from either account.
+      ${rrsp <= rooms[0]
+        ? 'RRSP and FHSA deductions lower taxable income in the same way, so any other split of a year\'s amount between the two accounts saves the same tax.'
+        : 'The plan claims the FHSA first so that each year\'s RRSP deduction stays within your RRSP room.'}
       RRSP contributions count for ${year} if made by ${longDate(rrspDeadline(year))}.
       FHSA contributions count for ${year} if made by ${longDate(new Date(year, 11, 31))}.
-    </p>
-    ${total > 0 ? chart(incomes[0], total, rates[0]) : ''}`;
+    </p>`;
 }
 
+// Results follow the inputs once typing pauses.
+let pending;
+form.addEventListener('input', () => {
+  clearTimeout(pending);
+  pending = setTimeout(render, 150);
+});
 form.addEventListener('change', ({ target }) => {
   if (target.max && Number(target.value) > Number(target.max)) target.value = target.max;
-  render();
 });
 render();
